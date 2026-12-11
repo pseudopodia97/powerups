@@ -1,7 +1,7 @@
 {
   "name": "custom-tailored-claude-skills",
-  "description": "Claude Code skills that learn the codebase they are installed in, understand what you are building, and only then do the work. Starts with a context-aware code review.",
-  "version": "0.1.0",
+  "description": "Claude Code skills that learn the codebase they are installed in, understand what you are building, and only then do the work. Includes a context-aware code review and a bug investigation that reproduces, traces and fixes the cause.",
+  "version": "0.2.0",
   "author": {
     "name": "Sarthak Chitade",
     "url": "https://www.sarthakchitade.in"
@@ -9,5 +9,5 @@
   "homepage": "https://github.com/pseudopodia97/custom-tailored-claude-skills",
   "repository": "https://github.com/pseudopodia97/custom-tailored-claude-skills",
   "license": "MIT",
-  "keywords": ["claude-code", "skills", "code-review", "engineering-workflow"]
+  "keywords": ["claude-code", "skills", "code-review", "debugging", "engineering-workflow"]
 }
