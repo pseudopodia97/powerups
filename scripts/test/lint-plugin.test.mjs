@@ -103,3 +103,20 @@ test('denylist hits are reported without the term', () => {
   assert.match(p[0], /^skills\/demo\/SKILL\.md: contains a denylisted term$/);
   assert.ok(!/acme/i.test(p[0]));
 });
+
+test('denylist also covers README.md, docs/ and examples/, not node_modules or .superpowers', () => {
+  const root = make({
+    '.lint-denylist': 'AcmeCorp\n',
+    'README.md': 'acmecorp\n',
+    'docs/a.md': 'acmecorp\n',
+    'examples/shop/server.mjs': '// acmecorp\n',
+    'node_modules/x/index.js': 'acmecorp\n',
+    'examples/shop/node_modules/y.js': 'acmecorp\n',
+    '.superpowers/notes.md': 'acmecorp\n',
+  });
+  assert.deepEqual(lintPlugin(root).sort(), [
+    'README.md: contains a denylisted term',
+    'docs/a.md: contains a denylisted term',
+    'examples/shop/server.mjs: contains a denylisted term',
+  ]);
+});

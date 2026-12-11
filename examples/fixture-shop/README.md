@@ -21,12 +21,18 @@ Tests: `node --test examples/fixture-shop/test/items.test.mjs` (the root `npm te
 
 Status: not run yet
 
+The run creates a `fix/` branch and, after the OK at stop 2, commits in this repository (the whole skills
+repo, not just this folder). Start it from a throwaway branch (`git switch -c try/fixture-run`), and delete
+that branch and the `fix/` branch afterwards.
+
 Prerequisites:
 
 - [ ] The plugin is installed locally in Claude Code.
 - [ ] `FIXTURE_USER` and `FIXTURE_PASSWORD` are set in the shell that starts Claude Code.
 - [ ] `.claude/investigate-bug.json` is moved aside (for example `mv .claude/investigate-bug.json /tmp/`) so first-use setup runs. The committed file shows the result setup should produce.
 - [ ] `node server.mjs` is running in `examples/fixture-shop`, and Claude Code is started in that directory.
+- [ ] The first run stops after setup to load the browser server: restart with `claude --continue` and run
+      `/investigate-bug <id>` again.
 
 Run `/investigate-bug` with this report, exactly:
 

@@ -12,6 +12,7 @@
       "loggedInCheck": "/items"
     }
   },
+  "local": { "start": "node server.mjs", "url": "http://localhost:4310" },
   "testDataPrefix": "zz-repro-",
   "tracker": "none"
 }

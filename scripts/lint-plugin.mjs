@@ -8,10 +8,12 @@ const REQUIRED_AGENTS = ['bug-tracer', 'bug-sibling-finder', 'fix-verifier', 'kn
 const rel = (root, p) => relative(root, p).split(sep).join('/');
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 
+const SKIP_DIRS = new Set(['node_modules', '.superpowers', '.git']);
+
 function walk(dir) {
   if (!isDir(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+    e.isDirectory() ? (SKIP_DIRS.has(e.name) ? [] : walk(join(dir, e.name))) : [join(dir, e.name)],
   );
 }
 
@@ -134,7 +136,11 @@ function lintDenylist(root, problems) {
     .filter((l) => l && !l.startsWith('#'))
     .map((l) => l.toLowerCase());
   if (!terms.length) return;
-  for (const file of [...walk(join(root, 'skills')), ...walk(join(root, 'agents'))]) {
+  const files = [
+    ...['skills', 'agents', 'docs', 'examples'].flatMap((d) => walk(join(root, d))),
+    ...[join(root, 'README.md')].filter((f) => existsSync(f)),
+  ];
+  for (const file of files) {
     const text = readFileSync(file, 'utf8').toLowerCase();
     if (terms.some((t) => text.includes(t))) problems.push(`${rel(root, file)}: contains a denylisted term`);
   }
