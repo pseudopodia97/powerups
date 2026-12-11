@@ -25,25 +25,36 @@ const cfg = () => ({
 })
 const creds = () => ({ REPRO_USERNAME: 'tester', REPRO_PASSWORD: PW })
 
-function fake({ finalUrl = 'https://dev.example.com/dashboard', failFill = false, closed = [] } = {}) {
+function fake({ finalUrl = 'https://dev.example.com/dashboard', gotoUrl = 'https://dev.example.com/login', failFill = false, leak = false, closed = [], fills = [], launchArgs = [] } = {}) {
   return {
-    async launch() {
+    async launch(opts) {
+      launchArgs.push(opts)
       return {
         async newContext() {
+          let cur = 'about:blank'
+          let filled = ''
           return {
             async newPage() {
               return {
-                async goto() {},
+                async goto() {
+                  cur = gotoUrl
+                },
                 async fill(sel, value) {
+                  fills.push(sel)
+                  filled += value
                   if (failFill) throw new Error(`Timeout filling ${sel} with "${value}"`)
                 },
-                async click() {},
-                async waitForURL() {},
-                url: () => finalUrl,
+                async click() {
+                  cur = finalUrl
+                },
+                async waitForURL(pred) {
+                  if (!pred(new URL(cur))) throw new Error('timeout')
+                },
+                url: () => cur,
               }
             },
             async storageState({ path }) {
-              writeFileSync(path, '{}')
+              writeFileSync(path, leak ? JSON.stringify({ v: filled }) : '{}')
             },
           }
         },
@@ -88,9 +99,49 @@ test('loggedInCheck not reached fails without saving state', async () => {
 })
 test('a playwright error is replaced by the step name', async () => {
   const r = await login({ config: cfg(), env: creds(), statePath: statePath + '.z', chromium: fake({ failFill: true }) })
-  assert.deepEqual(r, { ok: false, reason: 'login failed at fill username' })
+  assert.deepEqual(r, { ok: false, reason: 'error at fill username' })
 })
 test('no result or thrown error ever contains the password', async () => {
   const outs = await Promise.all(scenarios().map((s) => login(s).catch((e) => String(e))))
   for (const o of outs) assert.doesNotMatch(JSON.stringify(o), /s3cret-pw/)
+})
+test('goto redirecting to a disallowed host fails before anything is typed', async () => {
+  const fills = []
+  const p = statePath + '.r'
+  const r = await login({ config: cfg(), env: creds(), statePath: p, chromium: fake({ gotoUrl: 'https://sso.example.org/auth', fills }) })
+  assert.deepEqual(r, { ok: false, reason: 'login page host sso.example.org is not in dev.allowedHosts' })
+  assert.equal(fills.length, 0)
+})
+test('login page with a returnUrl query works; baseline is the post-goto URL', async () => {
+  const r = await login({ config: cfg(), env: creds(), statePath: statePath + '.q', chromium: fake({ gotoUrl: 'https://dev.example.com/login?returnUrl=%2F' }) })
+  assert.deepEqual(r, { ok: true })
+})
+test('state containing the password is deleted and refused', async () => {
+  const p = statePath + '.leak'
+  const r = await login({ config: cfg(), env: creds(), statePath: p, chromium: fake({ leak: true }) })
+  assert.deepEqual(r, { ok: false, reason: 'login page stored the password in browser storage; session not saved' })
+  assert.equal(existsSync(p), false)
+  assert.equal(existsSync(p + '.tmp'), false)
+})
+test('loggedInCheck matches on a path-segment boundary', async () => {
+  const run = (finalUrl, n) => login({ config: cfg(), env: creds(), statePath: statePath + n, chromium: fake({ finalUrl }) })
+  assert.equal((await run('https://dev.example.com/dashboard/x', '.s1')).ok, true)
+  assert.equal((await run('https://dev.example.com/dashboard-old', '.s2')).ok, false)
+})
+test('browser launches without the credential variables', async () => {
+  const launchArgs = []
+  process.env.REPRO_PASSWORD = PW
+  process.env.REPRO_USERNAME = 'tester'
+  await login({ config: cfg(), env: { ...process.env }, statePath: statePath + '.e', chromium: fake({ launchArgs }) })
+  delete process.env.REPRO_PASSWORD
+  delete process.env.REPRO_USERNAME
+  assert.equal(launchArgs[0].env.REPRO_PASSWORD, undefined)
+  assert.equal(launchArgs[0].env.REPRO_USERNAME, undefined)
+})
+test('a previous state file is removed at the start of an attempt', async () => {
+  const p = statePath + '.old'
+  await login({ config: cfg(), env: creds(), statePath: p, chromium: fake() })
+  assert.equal(existsSync(p), true)
+  await login({ config: cfg(), env: creds(), statePath: p, chromium: fake({ finalUrl: 'https://dev.example.com/nope' }) })
+  assert.equal(existsSync(p), false)
 })

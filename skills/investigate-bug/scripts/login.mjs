@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -20,7 +20,7 @@ async function step(name, fn) {
 }
 class StepError extends Error {
   constructor(name) {
-    super(`login failed at ${name}`)
+    super(`error at ${name}`)
   }
 }
 
@@ -32,22 +32,36 @@ export async function login({ config, env, statePath, chromium }) {
   const password = env[l.passwordEnv]
   if (!password) return fail(`environment variable ${l.passwordEnv} is not set`)
 
-  let loginUrl
-  try {
-    loginUrl = new URL(l.url)
-  } catch {
-    return fail('invalid config')
-  }
-  if (!hostAllowed(loginUrl, dev.allowedHosts)) {
-    return fail(`login page host ${loginUrl.host} is not in dev.allowedHosts`)
-  }
+  // The browser must not inherit the credentials.
+  const childEnv = { ...process.env, ...env }
+  delete childEnv[l.usernameEnv]
+  delete childEnv[l.passwordEnv]
 
+  const tmpPath = `${statePath}.tmp`
   let browser
   try {
-    browser = await step('launch', () => chromium.launch())
+    await step('prepare', () => {
+      rmSync(statePath, { force: true })
+      rmSync(tmpPath, { force: true })
+      mkdirSync(dirname(statePath), { recursive: true, mode: 0o700 })
+      chmodSync(dirname(statePath), 0o700)
+    })
+    browser = await step('launch', () => chromium.launch({ env: childEnv }))
     const context = await step('launch', () => browser.newContext())
     const page = await step('launch', () => context.newPage())
     await step('goto', () => page.goto(l.url))
+
+    // Check where we really landed (redirects) before typing any credential.
+    let loginUrl
+    try {
+      loginUrl = new URL(page.url())
+    } catch {
+      return fail('error at goto')
+    }
+    if (!hostAllowed(loginUrl, dev.allowedHosts)) {
+      return fail(`login page host ${loginUrl.host} is not in dev.allowedHosts`)
+    }
+
     await step('fill username', () => page.fill(l.usernameSelector, username))
     await step('fill password', () => page.fill(l.passwordSelector, password))
     await step('submit', () => page.click(l.submitSelector))
@@ -57,23 +71,37 @@ export async function login({ config, env, statePath, chromium }) {
     try {
       finalUrl = new URL(page.url())
     } catch {
-      return fail('login failed at wait')
+      return fail('error at wait')
     }
     if (!hostAllowed(finalUrl, dev.allowedHosts)) {
-      return fail(`login ended on ${finalUrl.hostname}, which is not in dev.allowedHosts`)
+      return fail(`login ended on ${finalUrl.host}, which is not in dev.allowedHosts`)
     }
-    if (!finalUrl.pathname.startsWith(l.loggedInCheck)) {
-      return fail(`login did not reach ${l.loggedInCheck}`)
+    const check = l.loggedInCheck
+    const p = finalUrl.pathname
+    const base = check.endsWith('/') ? check : `${check}/`
+    if (!(p === check || p.startsWith(base))) {
+      return fail(`login did not reach ${check}`)
     }
 
-    await step('save', async () => {
-      mkdirSync(dirname(statePath), { recursive: true, mode: 0o700 })
-      await context.storageState({ path: statePath })
-      chmodSync(statePath, 0o600)
+    const leaked = await step('save', async () => {
+      writeFileSync(tmpPath, '', { mode: 0o600 })
+      await context.storageState({ path: tmpPath })
+      chmodSync(tmpPath, 0o600)
+      const saved = readFileSync(tmpPath, 'utf8')
+      if (saved.includes(password) || saved.includes(encodeURIComponent(password))) {
+        rmSync(tmpPath, { force: true })
+        return true
+      }
+      renameSync(tmpPath, statePath)
+      return false
     })
+    if (leaked) return fail('login page stored the password in browser storage; session not saved')
     return { ok: true }
   } catch (e) {
-    return fail(e instanceof StepError ? e.message : 'login failed')
+    try {
+      rmSync(tmpPath, { force: true })
+    } catch {}
+    return fail(e instanceof StepError ? e.message : 'unexpected error')
   } finally {
     try {
       await browser?.close()
@@ -83,7 +111,7 @@ export async function login({ config, env, statePath, chromium }) {
 
 async function main() {
   const out = (reason) => {
-    console.log(/^login failed/.test(reason) ? reason : `login failed: ${reason}`)
+    console.log(`login failed: ${reason}`)
     process.exit(1)
   }
   let config
