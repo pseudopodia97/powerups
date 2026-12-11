@@ -27,6 +27,7 @@ engineer's day, and each one starts from the same place: **understand the intent
 | Skill | What it does | What it does better than a generic one |
 | --- | --- | --- |
 | [`context-aware-code-review`](skills/context-aware-code-review/SKILL.md) | Reviews a PR or branch | Reads the ticket and traces the feature through the app *before* judging the diff |
+| [`investigate-bug`](skills/investigate-bug/SKILL.md) | Investigates a bug report | Reproduces it in dev first and traces the captured evidence to a proven cause, rather than guessing |
 
 More are on the way (see [Roadmap](#roadmap)).
 
@@ -156,8 +157,8 @@ trust is the expensive part, not typing the fix. This skill starts from evidence
 1. **Reproduce it unattended, in dev.** It signs in as a dedicated test account and walks the steps in a
    browser, capturing the network requests, the console and the screen. A script reads the password from
    your environment, so the model never sees it.
-2. **Trace it.** It follows the captured evidence back to the cause at `file:line` and rules out at least
-   one other explanation.
+2. **Trace it.** It follows the captured evidence back to the cause at `file:line` and records what it
+   ruled out.
 3. **Find the siblings.** It looks for the same bug elsewhere in the app, so you fix the pattern and not
    one instance.
 4. **Fix it with a failing test.** The test is written first and has to fail for the right reason, then
