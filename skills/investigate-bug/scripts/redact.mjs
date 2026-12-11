@@ -6,14 +6,18 @@ const MAX_BODY = 20000
 const HEADER_NAMES = new Set(['authorization', 'cookie', 'set-cookie', 'x-api-key', 'proxy-authorization'])
 const HEADER_PATTERN = /token|secret|session/i
 const BODY_KEY_PATTERN = /token|secret|password|session/i
-const QUERY_KEY_PATTERN = /token|key|secret|password|session|sig/i
+const QUERY_KEY_PATTERN = /token|key|secret|password|session|sig|code/i
+const URL_HEADERS = new Set(['location', 'referer', 'origin', 'content-location'])
 const JWT = /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g
 
 function redactHeaders(headers) {
   if (!headers || typeof headers !== 'object') return headers
   const out = {}
   for (const [name, value] of Object.entries(headers)) {
-    out[name] = HEADER_NAMES.has(name.toLowerCase()) || HEADER_PATTERN.test(name) ? MASK : value
+    const lower = name.toLowerCase()
+    if (HEADER_NAMES.has(lower) || HEADER_PATTERN.test(name)) out[name] = MASK
+    else if (URL_HEADERS.has(lower) && typeof value === 'string') out[name] = redactUrl(value)
+    else out[name] = value
   }
   return out
 }
@@ -28,14 +32,29 @@ function redactJsonValue(v) {
   return v
 }
 
+function maskParams(params, pattern = QUERY_KEY_PATTERN) {
+  let changed = false
+  for (const name of new Set(params.keys())) {
+    if (pattern.test(name)) {
+      params.set(name, MASK)
+      changed = true
+    }
+  }
+  return changed
+}
+
 function redactUrl(url) {
   if (typeof url !== 'string') return url
   try {
     const absolute = /^[a-z][a-z0-9+.-]*:/i.test(url)
     const u = new URL(url, 'http://redact.invalid')
-    for (const name of new Set(u.searchParams.keys())) {
-      if (QUERY_KEY_PATTERN.test(name)) u.searchParams.set(name, MASK)
+    maskParams(u.searchParams)
+    if (u.hash.includes('=')) {
+      const frag = new URLSearchParams(u.hash.slice(1))
+      if (maskParams(frag)) u.hash = frag.toString()
     }
+    u.username = ''
+    u.password = ''
     return absolute ? u.toString() : u.pathname + u.search + u.hash
   } catch {
     return url
@@ -49,6 +68,10 @@ function redactBody(body) {
     text = JSON.stringify(redactJsonValue(JSON.parse(body)))
   } catch {
     text = body
+    if (text.includes('=')) {
+      const form = new URLSearchParams(text)
+      if (maskParams(form, BODY_KEY_PATTERN)) text = form.toString()
+    }
   }
   text = text.replace(JWT, MASK)
   if (text.length > MAX_BODY) text = `${text.slice(0, MAX_BODY)}[truncated ${text.length - MAX_BODY} bytes]`
@@ -66,7 +89,12 @@ export function redactCapture(c) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const captures = JSON.parse(readFileSync(0, 'utf8'))
+    let captures
+    try {
+      captures = JSON.parse(readFileSync(0, 'utf8'))
+    } catch {
+      throw new Error('input is not valid JSON')
+    }
     if (!Array.isArray(captures)) throw new Error('input must be a JSON array of captures')
     process.stdout.write(JSON.stringify(captures.map(redactCapture), null, 2) + '\n')
   } catch (e) {
