@@ -48,7 +48,7 @@ test('missing file returns null', () => assert.equal(loadConfig(emptyTmpDir()), 
 test('invalid JSON error does not echo file contents', () => {
   const dir = emptyTmpDir()
   mkdirSync(join(dir, '.claude'))
-  writeFileSync(join(dir, '.claude', 'investigate-bug.json'), '{"dev": {"login": {"passwordEnv": "hunter2"')
+  writeFileSync(join(dir, '.claude', 'investigate-bug.json'), '{"dev": {"login": {"passwordEnv": hunter2}}}')
   assert.throws(() => loadConfig(dir), (e) => e instanceof ConfigError && !/hunter2/.test(e.message) && /is not valid JSON/.test(e.message))
 })
 test('dev without baseUrl is an error', () => assert.match(validateConfig({ dev: { allowedHosts: ['a.com'] }, local: { start: 'x', url: 'http://localhost:3000' } }).errors.join(), /dev\.baseUrl is required when dev is set/))
