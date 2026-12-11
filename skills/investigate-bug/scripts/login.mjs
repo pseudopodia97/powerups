@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadConfig, validateConfig } from './config.mjs'
 
@@ -104,9 +103,7 @@ async function main() {
     out('playwright is not installed; run setup')
   }
 
-  // Outside the project so a session file can never be committed.
-  const key = createHash('sha1').update(resolve(process.argv[2] ?? '.')).digest('hex').slice(0, 12)
-  const statePath = join(homedir(), '.claude', 'tools', 'investigate-bug', 'state', `${key}.json`)
+  const statePath = join(process.argv[2] ?? '.', '.claude', 'investigations', '.session', 'state.json')
   const r = await login({ config, env: process.env, statePath, chromium })
   if (!r.ok) out(r.reason)
   console.log('logged in')
