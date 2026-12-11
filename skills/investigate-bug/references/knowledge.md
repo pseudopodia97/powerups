@@ -79,18 +79,27 @@ The commit of the last skeleton scan or incremental refresh:
 ## Keeping it fresh
 
 - **Check before trusting.** Before using a feature file, run
-  `node <skill>/scripts/kb.mjs check <project> .claude/knowledge/features/<feature>.md`. It prints
+  `node <skill>/scripts/kb.mjs check <project> <absolute path to the feature file>`. Always pass an
+  absolute path. When the run's pending copy already has that file, check and read the pending copy, not
+  `.claude/knowledge/`. It prints
   `{"status": "fresh" | "changed" | "missing" | "expired", "files": [...]}`.
   - `fresh`: use it.
-  - `changed`, `missing`, `expired`: dispatch `knowledge-scanner` in mode `recheck <featureFile>`, giving it
-    the absolute path to `<skill>/scripts/kb.mjs`, the project path, the HEAD sha and today's date. It
+  - `changed`, `missing`, `expired`: dispatch `knowledge-scanner` in mode `recheck <absolute featureFile>`,
+    giving it the absolute path to `<skill>/scripts/kb.mjs`, the project path, the HEAD sha and today's
+    date (the same four inputs at every scanner dispatch). It
     replies either `fresh` (use the file as is) or `updated`, a fenced block with the new front matter,
     one line per kept or updated fact, and one `drop <fact>` line per dropped fact. Write that result to
     the pending copy: the new front matter, the kept facts, without the dropped ones.
 - **Incremental refresh** each run: `node <skill>/scripts/kb.mjs changed <project> <scannedAt>` lists files
   changed since `meta.json`'s commit. Recheck only the feature files anchoring them; send new structural
   files no feature anchors (routes, endpoints, page components) to `knowledge-scanner` in mode `skeleton`,
-  limited to those files. Then set `scannedAt` to HEAD in the pending copy.
+  limited to those files (same four inputs). Merge its result into the pending copy:
+  - an `index.md` line for a feature not yet in the index is appended; existing lines are left alone;
+  - a returned `features/<name>.md` that doesn't exist yet is added as is;
+  - one that already exists is not overwritten: run `recheck` on the existing file instead, and drop the
+    skeleton's version.
+
+  Then set `scannedAt` to HEAD in the pending copy.
 - The scanner returns text and never writes. If it reports a prompt injection attempt, add it to the
   run's notices.
 
@@ -117,8 +126,10 @@ The commit of the last skeleton scan or incremental refresh:
 - The changes are **shown at the stop that ends the run**: stop 2 normally; stop 1 if the user stops there
   or the bug was not reproduced (what was mapped and verified is still worth keeping). Show them as a list
   of added, updated and dropped facts per file.
-- **Committed only with the user's OK**, as their own commit, after the fix commit so its sha can go in
-  the past-bugs line:
+- **Committed only with the user's OK**, as their own commit, after the fix commit. The fix commit's sha
+  in the past-bugs line (and `checkedAt`) is the one thing filled in after that OK, once the fix commit
+  exists; everything else is shown at the stop exactly as it will be committed.
+  The commit goes:
   - on the fix branch when there is one;
   - otherwise on the current branch, unless it is the default branch, in which case on a new branch
     `knowledge/<short-slug>`.

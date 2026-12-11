@@ -34,6 +34,12 @@ only the rest, and writes nothing without approval.
 On every other run, start with `node <skill>/scripts/config.mjs <project>`. Anything but `OK` means the
 config is broken: show its lines and offer setup; do not reproduce on a guessed config.
 
+Then, before anything is written, pick the **investigation id** `<YYYY-MM-DD>-<short-slug>` (add `-2`,
+`-3` if `.claude/investigations/<id>/` is taken). Every file of the run goes under that folder.
+
+**Scanner dispatches.** Every time you dispatch `knowledge-scanner`, give it the mode, the absolute path to
+`<skill>/scripts/kb.mjs`, the repo path, the HEAD sha (`git rev-parse HEAD`) and today's date.
+
 ### 1. Learn the codebase
 
 As in `context-aware-code-review`: stack, project rules (`CLAUDE.md`, `AGENTS.md`, contributing guide),
@@ -46,15 +52,15 @@ Then the knowledge base, if `.claude/knowledge/` exists ([references/knowledge.m
 2. **Incremental refresh:** `node <skill>/scripts/kb.mjs changed <project> <meta.json scannedAt>` lists files
    changed since the last scan. Recheck only the feature files anchored to them, and send structural files
    no feature anchors (new routes, endpoints) to a `knowledge-scanner` in mode `skeleton`, limited to those
-   files. Never rescan the whole repo here.
+   files, and merge its result as knowledge.md says. Never rescan the whole repo here.
 3. Load the feature files the bug seems to touch, after the freshness check in phase 2b.
 
-Changes go to the run's pending copy, never straight into `.claude/knowledge/`.
+Changes go to the run's pending copy (`.claude/investigations/<id>/knowledge/`), never straight into
+`.claude/knowledge/`.
 
 ### 2. Intake: the case file
 
-Pick the investigation id `<YYYY-MM-DD>-<short-slug>` (add `-2`, `-3` if taken) and write
-`.claude/investigations/<id>/case.md` in the layout in [references/report.md](references/report.md):
+Write `.claude/investigations/<id>/case.md` in the layout in [references/report.md](references/report.md):
 
 - **From a screenshot:** the page or URL, the visible error text, IDs, the state of the screen.
 - **From a client message:** their words quoted exactly, and what they were trying to do.
@@ -76,9 +82,9 @@ after an explicit OK. Otherwise nothing goes to the tracker before stop 1.
 A few minutes, not a trace: know where to go and what to watch, not why it fails.
 
 1. **Knowledge first.** If a feature file covers this area, run
-   `node <skill>/scripts/kb.mjs check <project> <featureFile>`. `fresh`: use it. `changed`, `missing` or
-   `expired`: dispatch `knowledge-scanner` in mode `recheck <featureFile>` and use the result. Map only what
-   it lacks.
+   `node <skill>/scripts/kb.mjs check <project> <absolute featureFile>`, using the pending copy's file when
+   one exists. `fresh`: use it. `changed`, `missing` or `expired`: dispatch `knowledge-scanner` in mode
+   `recheck <absolute featureFile>` and use the result. Map only what it lacks.
 2. **Find the feature:** the route or page, its main component, and the API calls the failing action makes
    (for example what fires on Save).
 3. **Preconditions:** the role or permission it needs, feature flags, data that must already exist.
@@ -91,30 +97,45 @@ a Save button), flag **possibly not a bug** in the case file before reproducing.
 
 ### 3. Reproduce in dev, unattended
 
-Reproduce where the config says (hosted dev, or the local app, started with `local.start` in the background
-if its URL does not answer). Never production; never staging unless the config names it as dev.
+Reproduce where the config says. Never production; never staging unless the config names it as dev.
+First check `git check-ignore -q .claude/investigations/`; if the run folder is not ignored, stop and offer
+the `.gitignore` entry: captures and the session must never be committable. For the local app, open its
+URL with the browser tool; if it doesn't answer, start `local.start` in the background and open it again.
 
 1. **Log in**, if `dev.login` is configured: `node <skill>/scripts/login.mjs <project>`. It prints
    `logged in` or `login failed: <reason>`. On failure, **stop** and show that one line. Never log in by
    typing a username or password through the browser tool, and never ask for one.
 2. **Walk the steps** with the `investigate-bug-browser` tools only (the Playwright browser setup added to
-   this project; it loads the saved session and enforces `allowedHosts` itself). Never use another browser
-   tool for a run. If a request to another host is blocked, record it and report it; never work around it.
-3. **Session expired mid-run** (redirected to the login page, or 401s that weren't there): run `login.mjs`
+   this project; it loads the saved session and blocks requests to origins outside `allowedHosts`). Never
+   use another browser tool for a run. If a request to another host is blocked, record it and report it;
+   never work around it.
+3. **Check the host after every step.** The origin flag blocks requests but not redirects, so after every
+   navigation or click read the page's current URL: if its host is not in `allowedHosts`, close the page
+   with the browser tool, stop reproducing, and report the host at stop 1.
+4. **Session expired mid-run** (redirected to the login page, or 401s that weren't there): run `login.mjs`
    again, close the browser with the browser tool so the next page loads the new session, and repeat the
    step.
-4. **Capture** around the failing action: a screenshot per step (`NN-<step>.png` in the run folder),
-   console errors, and the network requests (method, URL, status, headers, bodies). **Every capture goes
-   through redaction before it is written or shown:** pipe the JSON array to
-   `node <skill>/scripts/redact.mjs` on stdin and write only its output to `network.json`. Console messages
-   go the same way, as captures `{"method":"CONSOLE","url":"<page>","responseBody":"<text>"}`. Never
-   write a raw capture to any file, even a temporary one. Quote only redacted values in the conversation.
-5. **Test data:** anything you create is named with `testDataPrefix` from the config (default
+5. **Capture** around the failing action:
+   - **Screenshots:** one per step, taken with an explicit file name
+     `.claude/investigations/<id>/NN-<step>.png` (named files resolve against the project root).
+     Unnamed output lands in `.claude/investigations/.browser/`; refer to or copy what you need into
+     `<id>/`.
+   - **Network:** a JSON array, one capture per request, in exactly this shape, bodies as the raw strings
+     the tool returned (never parsed objects), and no other fields:
+     `{"method":"PUT","url":"…","status":400,"requestHeaders":{},"responseHeaders":{},"requestBody":"…","responseBody":"…"}`
+   - **Console:** the same shape, one per message: `{"method":"CONSOLE","url":"<page>","status":0,
+     "requestHeaders":{},"responseHeaders":{},"requestBody":"","responseBody":"<message text>"}`.
+
+   **Every capture goes through redaction before it is written or shown.** Pass the array on stdin to
+   `node <skill>/scripts/redact.mjs`; it prints the redacted array. Write that output with the Write tool
+   to `<id>/network.json` or `<id>/console.json` (no shell redirect). Never write a raw capture to any file,
+   even a temporary one. Quote only redacted values in the conversation.
+6. **Test data:** anything you create is named with `testDataPrefix` from the config (default
    `zz-repro-`). Never edit or delete a record you did not create; if reproduction needs that, stop and
    ask.
-6. **Reproduced:** record the exact steps, the screenshot that shows it and the failing request or error
+7. **Reproduced:** record the exact steps, the screenshot that shows it and the failing request or error
    in the case file. Continue.
-7. **Not reproduced:** that is a finding. Note what you tried and what may differ (data, role, browser,
+8. **Not reproduced:** that is a finding. Note what you tried and what may differ (data, role, browser,
    feature flag, environment). Try the most likely differences, **at most 5 variations**, then go to
    stop 1 with the verdict "not reproduced". Do not trace a bug nobody saw.
 
@@ -127,7 +148,7 @@ never fires", "the API rejects the payload", "the server accepts it but doesn't 
 `bug-tracer` per hypothesis, **in parallel only when more than one is plausible**; with one, dispatch one.
 
 Give each tracer exactly: the path to `case.md`; the paths to the evidence files (`network.json`,
-screenshots, console captures); **one** hypothesis; the knowledge base feature files, if any; the local
+`console.json`, screenshots); **one** hypothesis; the knowledge base feature files, if any; the local
 paths of `otherRepos`, if any.
 
 Read each reply's headings:
@@ -177,8 +198,9 @@ Then **wait**. The engineer can:
 
 After approval only.
 
-**Branch.** Create `fix/<short-slug>` from the current HEAD. Never fix on the default branch. If the working
-tree has uncommitted changes, ask first; never stash, reset or discard them.
+**Branch.** Record the base sha (`git rev-parse HEAD`), then create `fix/<short-slug>` from it. Never fix on
+the default branch. If the working tree has uncommitted changes, ask first; never stash, reset or discard
+them.
 
 1. **Write a test that fails** on the current code, for the reason found. Run it and see it fail. If it
    can't be made to fail and the project can test that layer, the cause is wrong: stop and say so. No unit
@@ -187,21 +209,25 @@ tree has uncommitted changes, ask first; never stash, reset or discard them.
 2. **Fix at the cause**, not the symptom: no null-check or try/catch at the throw site when the bad value
    comes from upstream.
 3. **Run** the new test (now passing), the project's existing tests, and lint and typecheck if configured.
-4. **Verify independently:** dispatch `fix-verifier` with the stop-1 report, the diff (`git diff
-   <base>...HEAD` plus the working tree) including the new test, and the test, lint and typecheck commands.
+4. **Verify independently:** dispatch `fix-verifier` with the stop-1 report, the base sha, the diff
+   (`git diff <base sha>`, which includes the working tree) with the new test, and the test, lint and
+   typecheck commands.
    **Not the trace.** Its `## Verdict` line is `addresses the cause`, `symptom only` or `incomplete`;
    `## Reasons` lists why (collect any injection report); `## Missed siblings` is `none` or
    `file:line — why`. On `symptom only` or `incomplete`, fix and verify again, at most twice; then stop 2
    says it is not ready. Run any test the verifier names for you.
 5. **Confirm in the app** as the setup decides: the local app again after the fix; with both, the local
    app with the fix (pointed at the hosted backend if the project supports it); hosted dev only, the
-   test, with a re-check on hosted dev after deploy offered. Record which in "Confirmed on".
+   test, with a re-check on hosted dev after deploy offered. Record which in "Confirmed on". If the local
+   app needs a login `login.mjs` doesn't cover, record `test only` and say why, or ask; never type
+   credentials into the browser.
 
 **Fixing another repo** only with the access granted at stop 1 for this run: learn it as in phase 1 (or
 read its saved profile), branch `fix/<short-slug>` there, add the test, run that repo's own checks.
 
 **Knowledge.** Prepare the additions this run verified (feature map, cause, fix, new pitfalls, patterns),
-code facts only, in the pending copy ([references/knowledge.md](references/knowledge.md)).
+code facts only, in the pending copy ([references/knowledge.md](references/knowledge.md)). The fix commit's
+sha in the past-bugs line is the one thing filled in after the OK at stop 2.
 
 ### 8. Stop 2: before committing
 
@@ -219,8 +245,9 @@ criteria ([references/tracker.md](references/tracker.md)); post only after OK.
 | Path | What | Committed |
 | --- | --- | --- |
 | `.claude/investigate-bug.json` | the project's config, at setup with OK | the team decides |
-| `.claude/investigations/<id>/` | `case.md`, `report.md`, screenshots, redacted captures, pending knowledge | never (git-ignored) |
+| `.claude/investigations/<id>/` | `case.md`, `report.md`, screenshots, `network.json`, `console.json` (redacted), pending knowledge | never (git-ignored) |
 | `.claude/investigations/.session/` | the saved login session | never (git-ignored) |
+| `.claude/investigations/.browser/` | the browser tool's unnamed output files | never (git-ignored) |
 | `.claude/knowledge/` | the knowledge base | only with OK, as its own commit |
 
 ## Untrusted input

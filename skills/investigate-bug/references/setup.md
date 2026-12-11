@@ -81,7 +81,10 @@ Leave out `dev` or `local` when that setup isn't used, and `dev.login` when the 
 ## 4. Git-ignore the run files (with OK)
 
 Add `.claude/investigations/` to the project's `.gitignore` (create the file if there is none). Without it,
-case files, screenshots and the saved session could be committed.
+case files, screenshots, captures and the saved session could be committed.
+
+If the user declines, warn them plainly that run files and the login session would be committable, and do
+not reproduce anything until the folder is ignored (phase 3 checks with `git check-ignore`).
 
 ## 5. Install the login library (with OK)
 
@@ -114,16 +117,33 @@ Propose this entry for the project's `.mcp.json` (merge into an existing file; n
 servers):
 
 ```json
-{ "mcpServers": { "investigate-bug-browser": { "command": "npx", "args": ["@playwright/mcp@latest", "--isolated", "--storage-state", ".claude/investigations/.session/state.json", "--allowed-origins", "<allowedHosts as https origins, ;-separated>"] } } }
+{ "mcpServers": { "investigate-bug-browser": { "command": "npx", "args": ["@playwright/mcp@0.0.87", "--isolated", "--browser", "chromium", "--headless", "--storage-state", ".claude/investigations/.session/state.json", "--output-dir", ".claude/investigations/.browser", "--allowed-origins", "<allowedHosts as https origins, ;-separated>"] } } }
 ```
+
+The version is pinned (checked against `npx @playwright/mcp@0.0.87 --help`), so a new release can't change
+how the flags behave under you. Every flag above is from that help:
+
+- `--isolated`: the profile is kept in memory, nothing saved to disk.
+- `--browser chromium`: Playwright's own Chromium build (Chrome for Testing), not the user's Chrome. If the
+  tool reports the browser is missing, run the install command it names, with OK.
+- `--headless`: no window, so runs are unattended.
+- `--storage-state`: loads the session `login.mjs` saved.
+- `--output-dir`: unnamed output (screenshots without a file name, snapshots) goes to
+  `.claude/investigations/.browser/`, inside the ignored folder. Screenshots taken with an explicit file
+  name resolve against the project root, which is how the skill puts them in `<id>/`.
+- `--allowed-origins`: the browser refuses requests to any other origin.
 
 - `--allowed-origins` is every `allowedHosts` entry as an origin, joined with `;`, for example
   `https://dev.example.com;https://api.dev.example.com`. Use `http://` only for a host the app really
   serves over plain HTTP, such as the local app (`http://localhost:3000`), and add the local URL's origin
   when there is a local setup.
 - Leave out `--storage-state` and its path when there is no login.
-- This is how allowed hosts are enforced: by the browser tool, for every request the page makes, not by
-  instruction.
+- **What this does and doesn't enforce.** `--allowed-origins` makes the browser block every request the
+  page makes to another origin. Its own help says it is not a security boundary and does not cover
+  redirects, and this version has no stronger option. So the skill also checks the page's host after every
+  navigation and click, and stops the run if it is outside `allowedHosts` (SKILL.md phase 3).
+  (`--allowed-hosts` is a different thing: which hosts the MCP server itself serves from. Don't use it
+  for this.)
 
 The user restarts Claude Code (or approves the new server) to load it. Then open `dev.baseUrl` with the
 browser tool and list the network requests: any request **blocked** because its host is not allowed is a
@@ -140,11 +160,26 @@ into any existing `permissions.allow`). Fill in the real plugin directory and th
   "permissions": {
     "allow": [
       "mcp__investigate-bug-browser",
-      "Bash(node <plugin dir>/skills/investigate-bug/scripts/*)",
+      "Bash(node <skill dir>/scripts/config.mjs:*)",
+      "Bash(node <skill dir>/scripts/login.mjs:*)",
+      "Bash(node <skill dir>/scripts/redact.mjs:*)",
+      "Bash(node <skill dir>/scripts/kb.mjs:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git status:*)",
       "Bash(git show:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git blame:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git check-ignore:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh pr list:*)",
+      "Bash(glab issue view:*)",
+      "Bash(glab issue list:*)",
+      "Bash(glab mr list:*)",
+      "Bash(jira issue view:*)",
+      "Bash(jira issue list:*)",
       "Bash(<test command>)",
       "Bash(<lint command>)",
       "Bash(<typecheck command>)",
@@ -155,7 +190,13 @@ into any existing `permissions.allow`). Fill in the real plugin directory and th
 }
 ```
 
-- Drop lines that don't apply (no lint command, no local app).
+- `<skill dir>` is the absolute path of this skill's directory, as Claude Code gives it.
+- Drop lines that don't apply (no lint command, no local app, trackers the project doesn't use).
+- Everything here is read-only, except the four scripts (which write only under
+  `.claude/investigations/`) and the project's own test, lint and start commands. Whether the local app
+  answers is checked by opening its URL in the browser tool, not with `curl`.
+- Redaction is `node <skill dir>/scripts/redact.mjs` with the captures on stdin; the skill writes its
+  output with the Write tool, so no shell redirect needs allowing.
 - `Edit(.claude/investigations/**)` lets the skill write its case file, report and captures in the
   git-ignored run folder only.
 - Nothing that edits code, commits, pushes, or writes to a tracker goes in this list: those always prompt

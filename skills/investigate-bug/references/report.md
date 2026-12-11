@@ -43,7 +43,7 @@ Flags         possibly not a bug: <why>             (only if phase 2b found a mi
 Reproduction  (phase 3)
   Result      reproduced | not reproduced
   Tried       <each variation and its result, at most 5>
-  Evidence    <screenshot file>, network.json #<n>, console #<n>
+  Evidence    <screenshot file>, network.json #<n>, console.json #<n>
 ```
 
 ## Stop 1: the investigation report (`report.md` in the run folder)
