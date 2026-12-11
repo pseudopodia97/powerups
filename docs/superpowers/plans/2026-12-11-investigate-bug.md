@@ -14,7 +14,7 @@
 
 - Scripts use Node built-ins only, run on Node ≥ 18, and are ESM (`.mjs`). The only third-party code is `playwright`, resolved at runtime from `~/.claude/tools/investigate-bug/node_modules`; it is never added to the plugin's or the user's `package.json`.
 - The test account password never reaches the model: no script prints, logs, returns or writes it, including in error messages.
-- The browser may only reach `dev.allowedHosts`; enforced by Playwright MCP's `--allowed-origins`, not by instruction alone.
+- The browser may only reach the allowed hosts (`dev.allowedHosts` plus the host of `local.url`), in two layers. *Amended during the build (2026-12-11):* Playwright MCP's `--allowed-origins` blocks off-list requests but, per 0.0.87's own help, is not a security boundary and doesn't cover redirects; the lead checks the page and tab host after every browser call and stops on a mismatch. Residual risk: one off-list page may load before the check stops the run.
 - Config file: `.claude/investigate-bug.json`. Run files: `.claude/investigations/<id>/` (git-ignored). Session: `.claude/investigations/.session/state.json` (git-ignored, mode `0600`). Knowledge base: `.claude/knowledge/` (committed, only with the user's OK).
 - Test data prefix default: `zz-repro-`. Knowledge expiry: 90 days. At most 3 parallel tracers. At most 5 "not reproduced" variations.
 - No subagent may edit files. `knowledge-scanner` runs with `model: haiku`.
