@@ -190,7 +190,9 @@ into any existing `permissions.allow`). Fill in the real plugin directory and th
 }
 ```
 
-- `<skill dir>` is the absolute path of this skill's directory, as Claude Code gives it.
+- `<skill dir>` is the absolute path of this skill's directory, as Claude Code gives it. For a plugin
+  installed from a marketplace, that path includes the plugin's version, so after a plugin update the four
+  script rules no longer match: update them (or run `/investigate-bug setup` again).
 - Drop lines that don't apply (no lint command, no local app, trackers the project doesn't use).
 - Everything here is read-only, except the four scripts (which write only under
   `.claude/investigations/`) and the project's own test, lint and start commands. Whether the local app

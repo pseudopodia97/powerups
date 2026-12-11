@@ -35,7 +35,9 @@ On every other run, start with `node <skill>/scripts/config.mjs <project>`. Anyt
 config is broken: show its lines and offer setup; do not reproduce on a guessed config.
 
 Then, before anything is written, pick the **investigation id** `<YYYY-MM-DD>-<short-slug>` (add `-2`,
-`-3` if `.claude/investigations/<id>/` is taken). Every file of the run goes under that folder.
+`-3` if `.claude/investigations/<id>/` is taken). Every file of the run goes under that folder. Right
+away, before writing anything, check `git check-ignore -q .claude/investigations/`. If the folder is not
+ignored, stop and offer the `.gitignore` entry: captures and the session must never be committable.
 
 **Scanner dispatches.** Every time you dispatch `knowledge-scanner`, give it the mode, the absolute path to
 `<skill>/scripts/kb.mjs`, the repo path, the HEAD sha (`git rev-parse HEAD`) and today's date.
@@ -98,8 +100,7 @@ a Save button), flag **possibly not a bug** in the case file before reproducing.
 ### 3. Reproduce in dev, unattended
 
 Reproduce where the config says. Never production; never staging unless the config names it as dev.
-First check `git check-ignore -q .claude/investigations/`; if the run folder is not ignored, stop and offer
-the `.gitignore` entry: captures and the session must never be committable. For the local app, open its
+For the local app, open its
 URL with the browser tool; if it doesn't answer, start `local.start` in the background and open it again.
 
 1. **Log in**, if `dev.login` is configured: `node <skill>/scripts/login.mjs <project>`. It prints
@@ -109,17 +110,17 @@ URL with the browser tool; if it doesn't answer, start `local.start` in the back
    this project; it loads the saved session and blocks requests to origins outside `allowedHosts`). Never
    use another browser tool for a run. If a request to another host is blocked, record it and report it;
    never work around it.
-3. **Check the host after every step.** The origin flag blocks requests but not redirects, so after every
-   navigation or click read the page's current URL: if its host is not in `allowedHosts`, close the page
-   with the browser tool, stop reproducing, and report the host at stop 1.
+3. **Check the host after every browser tool call.** The origin flag blocks requests but not redirects,
+   so check the page URL shown in each result, and the URL of any new tab it opened. If a host is not in
+   `allowedHosts`, close that page or tab with the browser tool, stop reproducing, and report the host at
+   stop 1.
 4. **Session expired mid-run** (redirected to the login page, or 401s that weren't there): run `login.mjs`
    again, close the browser with the browser tool so the next page loads the new session, and repeat the
    step.
 5. **Capture** around the failing action:
-   - **Screenshots:** one per step, taken with an explicit file name
-     `.claude/investigations/<id>/NN-<step>.png` (named files resolve against the project root).
-     Unnamed output lands in `.claude/investigations/.browser/`; refer to or copy what you need into
-     `<id>/`.
+   - **Screenshots:** one per step, always named with a path under the run folder,
+     `.claude/investigations/<id>/NN-<step>.png` (named files resolve against the project root). Never
+     take an unnamed one.
    - **Network:** a JSON array, one capture per request, in exactly this shape, bodies as the raw strings
      the tool returned (never parsed objects), and no other fields:
      `{"method":"PUT","url":"…","status":400,"requestHeaders":{},"responseHeaders":{},"requestBody":"…","responseBody":"…"}`
@@ -129,7 +130,8 @@ URL with the browser tool; if it doesn't answer, start `local.start` in the back
    **Every capture goes through redaction before it is written or shown.** Pass the array on stdin to
    `node <skill>/scripts/redact.mjs`; it prints the redacted array. Write that output with the Write tool
    to `<id>/network.json` or `<id>/console.json` (no shell redirect). Never write a raw capture to any file,
-   even a temporary one. Quote only redacted values in the conversation.
+   even a temporary one; never pass a `filename` argument to the browser tool's network or console tools.
+   Quote only redacted values in the conversation.
 6. **Test data:** anything you create is named with `testDataPrefix` from the config (default
    `zz-repro-`). Never edit or delete a record you did not create; if reproduction needs that, stop and
    ask.
@@ -210,7 +212,7 @@ them.
    comes from upstream.
 3. **Run** the new test (now passing), the project's existing tests, and lint and typecheck if configured.
 4. **Verify independently:** dispatch `fix-verifier` with the stop-1 report, the base sha, the diff
-   (`git diff <base sha>`, which includes the working tree) with the new test, and the test, lint and
+   (built as below) with the new test, and the test, lint and
    typecheck commands.
    **Not the trace.** Its `## Verdict` line is `addresses the cause`, `symptom only` or `incomplete`;
    `## Reasons` lists why (collect any injection report); `## Missed siblings` is `none` or
@@ -221,6 +223,10 @@ them.
    test, with a re-check on hosted dev after deploy offered. Record which in "Confirmed on". If the local
    app needs a login `login.mjs` doesn't cover, record `test only` and say why, or ask; never type
    credentials into the browser.
+
+**Building the diff,** in every repo touched: list new files with `git status --porcelain`, mark each with
+`git add -N <file>` (intent to add, so untracked files show up), then run `git diff <base sha>`. The
+verifier and stop 2 both get this diff, so new tests and new source files are never missing.
 
 **Fixing another repo** only with the access granted at stop 1 for this run: learn it as in phase 1 (or
 read its saved profile), branch `fix/<short-slug>` there, add the test, run that repo's own checks.

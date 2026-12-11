@@ -178,7 +178,7 @@ RE-RUN         <where> · <the steps again> → <what happened now>
 
 CHANGES
   <repo>  fix/<short-slug>   <file> +<a> −<d>, <file> +<a> −<d>     (one line per repo)
-  (then the full diff of each repo)
+  (then the full diff of each repo: `git add -N` on new files, then `git diff <base sha>`)
 
 KNOWLEDGE (pending)
   features/<name>.md   + <fact>   ~ <fact updated>   − <fact dropped>
@@ -203,5 +203,6 @@ Rules for stop 2:
 - `READY TO COMMIT` only when the test failed before and passes now (or the reproduction is the proof), the
   checks pass, and the verifier says `addresses the cause`. Otherwise `NOT READY` with the reason, and the
   engineer decides.
-- Show the full diff of every repo touched, not only the stat line.
+- Show the full diff of every repo touched, not only the stat line, including new files (mark them with
+  `git add -N` before `git diff <base sha>`; a plain `git diff` leaves untracked files out).
 - Never commit, push or post anything from this screen without the explicit OK.
