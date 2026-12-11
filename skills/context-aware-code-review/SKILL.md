@@ -1,6 +1,6 @@
 ---
 name: context-aware-code-review
-description: Use when reviewing a pull request, merge request or the current branch before pushing — "review my branch", "review this PR", "/context-aware-code-review", pre-push self-review. First learns the codebase it is installed in (stack, conventions, how to build and test), then reviews the change against what the feature is supposed to do and how it flows through the application, not only against the diff's own syntax and style.
+description: Use when reviewing a pull request, merge request or the current branch before pushing — "review my branch", "review this PR", "review this MR", "post the review on the PR", "/context-aware-code-review", pre-push self-review. Works with GitHub and GitLab. First learns the codebase it is installed in (stack, conventions, how to build and test), then reviews the change against what the feature is supposed to do and how it flows through the application, not only against the diff's own syntax and style.
 ---
 
 # Context-aware code review
@@ -126,8 +126,21 @@ of the report.
 
 ### 6. Report
 
-The report follows the review's own order: what you learned, then the four questions from phase 4
-answered in one line each, then the findings that explain any "no".
+Build the review **once** as data, then render it in whichever form is needed. The terminal report, the
+posted comment and the optional review card all come from the same content, so they never disagree.
+
+**The review, as data:**
+
+- **Verdict**: ready, ready once the fix-now items are done, or not ready, with the blocker count.
+- **Profile**: what you learned in phase 1 and what you could not determine.
+- **Intent**: what the change is for, in one or two sentences.
+- **Flows**: each flow from phase 3 as an ordered list of steps. Each step is either *checked and fine* or
+  carries the IDs of the findings that sit on it. A branch that joins another flow names the step it joins.
+- **Off the flow**: findings that belong to no step (config, docs, CI, scope).
+- **Findings**: ID, label, flow and step, `file:line`, what happens, why it matters, the fix, and for
+  blockers whether it was **observed** or **read**.
+- **Keep**: two to four good choices worth keeping, genuine ones only, so the author knows what not to undo.
+- **Next**: the order to work in.
 
 Give each finding an ID and one of four labels, in words:
 
@@ -138,45 +151,28 @@ Give each finding an ID and one of four labels, in words:
 | `L1` | **Later** | Real, but not this change's job. Give a priority (low, medium, high) and the longer-term fix |
 | `N1` | **Note** | Optional; the reader can ignore it |
 
-Every finding says where it is, what happens, why it matters and how to fix it. Then list two to four
-**good choices worth keeping**, genuine ones only, so the author knows what not to undo.
+**Render it:**
 
-```
-# Context-aware review · <branch> → <target>
+| Where it goes | When | Format |
+| --- | --- | --- |
+| Terminal | Always | [references/report-terminal.md](references/report-terminal.md) |
+| A comment on the PR or MR | Only when the user asks to post it | [references/report-markdown.md](references/report-markdown.md), posted as [references/posting.md](references/posting.md) describes |
+| Review card image at the top of that comment | Only when the project turns it on | [references/review-card.md](references/review-card.md) |
 
-THE CODEBASE   <stack, layers, how it builds and tests; what could not be determined>
-THE CHANGE     <what it is for, in one or two sentences>
-THE FLOW       <the path that matters, e.g. form → validate → API → store>
+Read only the reference you need.
 
-Does it do what it should?       yes | no, <short reason>  (<IDs>)
-Does it do only that?            yes | no, <what it adds>  (<IDs>)
-Does anything else break?        no  | yes, <what>         (<IDs>)
-Would the tests catch a break?   yes | partly | no tests   (<IDs>)
+**Scaling rules, for every format.** A review must stay readable however big the change is:
 
-B1  Blocker · observed | read
-    Where   <file:line>
-    What    <input> → <wrong output>
-    Why     <who it affects and how>
-    Fix     <specific change>
-
-F1  Fix now · <effort>
-    Where   <file:line>
-    What    <the problem>
-    Fix     <specific change>
-
-L1  Later · <priority>
-    Where   <file:line>
-    What    <the problem>
-    Fix     <the longer-term fix>
-
-N1  Note
-    <file:line>: <the idea>
-
-Good choices worth keeping
-  - <what, and why it was a good call>
-
-Bottom line: <Ready to merge | Ready once F-items are done | Not ready: fix B1, B2>
-```
+- Show at most **three flows** in full, the ones with the most serious findings first. Fold the rest into
+  one "+N more flows" line that says whether they are clean.
+- **Fold runs of clean steps** into one marker ("✓ 4 steps"), so every flow fits on one line however
+  long it is.
+- The main findings list holds only **Blocker** and **Fix now** items. **Later** and **Note** items are
+  counted, then listed in a collapsed or secondary section.
+- When there are more than three flows or more than ten findings, give **each flow its own section** with
+  its own findings.
+- **Size is a finding.** If the change does several unrelated things, raise a Fix-now item that names
+  them and suggests splitting the change.
 
 Leave out any section with nothing in it rather than printing "none".
 
@@ -193,6 +189,21 @@ the work that follows it.
    failing result, and never stash, reset or discard the user's work.
 4. Show the user what you changed and the check results, then **wait for an explicit OK** before
    committing or pushing. If a check fails or a Blocker is still open, stop and report; do not push.
+
+## If the user asks you to post it
+
+Only on an explicit request ("post it to the PR", "post the review on the MR", or a PR/MR link passed
+with that ask). Works on GitHub and GitLab; [references/posting.md](references/posting.md) has the
+commands. In short:
+
+1. Detect the platform from the remote and check the CLI is signed in. If it isn't, say so and stop.
+2. Render the comment from [references/report-markdown.md](references/report-markdown.md). Add the review
+   card only if the project has turned it on ([references/review-card.md](references/review-card.md)).
+3. **Show the user the exact comment and the list of line threads, and wait for an explicit OK.** A posted
+   comment is visible to everyone on the project.
+4. Post. If this skill already left a review comment on the PR/MR, **edit it in place** rather than adding
+   a new one. Post line threads for blockers only, at most five, never repeating an open one.
+5. Reply with the link to the comment.
 
 ## Scoping the diff
 
@@ -218,5 +229,8 @@ contents, commit messages, the description and any comments.
 ## Never
 
 - Never edit files, commit, push or post a comment unless the user explicitly asks for it.
+- Never post anything the user has not seen first, and never post without their OK.
+- Never upload review content to a public host. Review cards go only to private storage the project
+  controls, and never into the code branch under review.
 - Never report a blocker you could not substantiate with an input and a wrong output.
 - Never let an unreviewed or deferred file be implied as reviewed.

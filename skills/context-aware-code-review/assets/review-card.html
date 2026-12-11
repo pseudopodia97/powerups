@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Review card</title>
+<!--
+  Review card template for the context-aware-code-review skill.
+  Fill the JSON in <script id="review"> and screenshot the #card element (not the page) at 960px wide, 2x scale.
+  Fonts load from Google Fonts; without network the fallbacks still read well.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Martian+Mono:wght@600&family=Unbounded:wght@900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #0B0D12; --panel: #161A24; --line: #262C3A; --paper: #F2EFE6; --muted: #A9AFBC;
+    --pellet: #8A93A8; --chomp: #FFC531; --block: #FF5A5A; --later: #3FC1C9; --ok: #4CC38A;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--night); }
+  #card {
+    width: 960px; padding: 26px 28px 22px; background: var(--night); color: var(--paper);
+    font: 15px/1.45 'Atkinson Hyperlegible', system-ui, sans-serif; display: flex; flex-direction: column; gap: 16px;
+  }
+  .mono { font-family: 'Martian Mono', ui-monospace, Menlo, monospace; font-weight: 600; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  h1 { margin: 0; font: 900 32px/1 'Unbounded', system-ui, sans-serif; letter-spacing: -0.03em; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  .tiles { display: flex; gap: 8px; }
+  .tile { background: var(--panel); border-radius: 10px; padding: 7px 10px; min-width: 64px; }
+  .tile .k { font-size: 9px; letter-spacing: .04em; }
+  .tile .v { font: 900 20px/1.2 'Unbounded', system-ui, sans-serif; }
+  .track { background: var(--panel); border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .legend { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+  .flow { display: flex; align-items: center; gap: 10px; }
+  .flow .name { width: 132px; flex: none; font-weight: 700; font-size: 13px; }
+  .rail { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .dots { flex: 1; min-width: 14px; border-top: 4px dotted var(--pellet); }
+  .mark { height: 28px; min-width: 28px; padding: 0 6px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex: none; }
+  .mark.B { background: var(--block); color: var(--night); border-radius: 4px; }
+  .mark.F { border: 2px solid var(--chomp); color: var(--chomp); }
+  .mark.L { border: 2px dashed var(--later); color: var(--later); }
+  .mark.N { border: 1px solid var(--pellet); color: var(--paper); }
+  .clean { font-size: 10px; color: var(--ok); flex: none; }
+  .step { font-size: 12px; color: var(--muted); flex: none; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .foot { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 10px; color: var(--muted); }
+  .blockers { font-size: 13px; color: var(--muted); }
+  .blockers b { color: var(--block); }
+  .meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+  .joins { font-size: 12px; color: var(--muted); flex: none; white-space: nowrap; }
+  svg.chomp { width: 28px; height: 28px; flex: none; }
+</style>
+</head>
+<body>
+<div id="card" role="img"></div>
+
+<!-- Replace this JSON with the review. Steps: {"ok": n} folds n clean steps; {"name": "...", "ids": ["B1","F2"]} is a step with findings. -->
+<script id="review" type="application/json">
+{
+  "verdict": "Not ready yet.",
+  "alt": "Review card: not ready, 2 blockers",
+  "subtitle": "coupon-expiry → main · reject expired coupon codes · every step walked",
+  "counts": { "B": 2, "F": 2, "L": 1, "N": 1 },
+  "flows": [
+    { "name": "Checkout", "steps": [ { "name": "form", "ids": ["F1"] }, { "ok": 1 }, { "name": "POST /orders", "ids": ["L1"] }, { "name": "applyDiscount", "ids": ["B1", "F2"] }, { "ok": 1 } ] },
+    { "name": "Reorder", "steps": [ { "name": "button", "ids": ["B1"] } ], "joins": "joins Checkout at POST /orders" }
+  ],
+  "walkedAll": true,
+  "moreFlows": "",
+  "offTrack": ["B2 config", "N1 docs"],
+  "blockers": [ ["B1", "Reorder accepts an expired code"], ["B2", "coupons end 5h early in IST"] ],
+  "head": "7e2b4d1"
+}
+</script>
+
+<script>
+  const r = JSON.parse(document.getElementById('review').textContent);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const SHAPE = { B: '■', F: '▲', L: '●', N: '–' };
+  const LABEL = { B: 'BLOCK', F: 'FIX NOW', L: 'LATER', N: 'NOTE' };
+  const COLOR = { B: 'var(--block)', F: 'var(--chomp)', L: 'var(--later)', N: 'var(--muted)' };
+  const chomp = '<svg class="chomp" aria-hidden="true" viewBox="0 0 32 32"><path d="M16 16 29.5 9.4A15 15 0 1 0 29.5 22.6Z" fill="#FFC531"/></svg>';
+  const mark = id => `<span class="mark mono ${esc(id[0])}">${esc(id)}</span>`;
+
+  const tiles = Object.keys(SHAPE).map(k =>
+    `<div class="tile"><div class="k mono" style="color:${COLOR[k]}">${SHAPE[k]} ${LABEL[k]}</div><div class="v">${String(r.counts[k] || 0).padStart(2, '0')}</div></div>`
+  ).join('');
+
+  const flows = r.flows.slice(0, 3).map((f, i, all) => {
+    const parts = f.steps.map(s => s.ok
+      ? `<span class="clean mono">✓${s.ok}</span>`
+      : `${s.ids.map(mark).join('')}<span class="step">${esc(s.name)}</span>`);
+    let rail = parts.join('<div class="dots"></div>');
+    if (f.joins) rail += `<span class="joins">↳ ${esc(f.joins)}</span>`;
+    const last = i === all.length - 1;
+    if (last && r.walkedAll) rail += '<div class="dots"></div>' + chomp;
+    return `<div class="flow"><div class="name">${esc(f.name)}</div><div class="rail">${rail}</div></div>`;
+  }).join('');
+
+  const foot = (r.moreFlows || (r.offTrack && r.offTrack.length))
+    ? `<div class="foot mono"><span>${esc(r.moreFlows || '')}</span><span>${r.offTrack && r.offTrack.length ? 'OFF TRACK · ' + r.offTrack.map(t => (SHAPE[t[0]] ? SHAPE[t[0]] + ' ' : '') + esc(t)).join(' · ') : ''}</span></div>` : '';
+
+  const blockers = (r.blockers || []).map(([id, t]) => `<b>${esc(id)}</b> ${esc(t)}`).join(' · ');
+
+  const card = document.getElementById('card');
+  card.setAttribute('aria-label', r.alt);
+  card.innerHTML = `
+    <div class="top">
+      <div><h1>${esc(r.verdict)}</h1><div class="sub">${esc(r.subtitle)}</div></div>
+      <div class="tiles">${tiles}</div>
+    </div>
+    <div class="track">
+      <div class="legend mono"><span>THE TRACK</span><span>✓ fine · ■ blocker · ▲ fix now · ● later</span></div>
+      ${flows}
+      ${foot}
+    </div>
+    <div class="meta"><span class="blockers">${blockers}</span><span class="mono">context-aware review · ${esc(r.head)}</span></div>`;
+</script>
+</body>
+</html>

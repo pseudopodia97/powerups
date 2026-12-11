@@ -80,44 +80,73 @@ A real review, using this skill's method, of the change that moved my [portfolio
 download to Google Drive:
 
 ```
-# Context-aware review · resume-to-drive → main
+CONTEXT-AWARE REVIEW · resume-to-drive → main
+
+  NOT READY YET.   The old resume URL still serves the old resume
+
+  ■ BLOCK 1    ▲ FIX NOW 1    ● LATER 1    – NOTE 0      2 of 2 flows walked
 
 THE CODEBASE   Next.js 14 App Router, TypeScript, Tailwind, on Vercel. Builds with `npm run build`.
                No test suite. A lint script exists but ESLint was never configured.
 THE CHANGE     Anyone who downloads the resume gets the latest one, updated in Drive with no redeploy.
-THE FLOW       Download button → /resume → redirect (next.config.mjs) → Google Drive → PDF
+
+THE TRACK      ✓ fine   ■ blocker   ▲ fix now   ● later
+  Download     ✓ buttons ·· ✓ /resume ·· ▲F1 ●L1 redirect ·· ✓ Google Drive PDF
+  Old URL      ■B1 /Sarthak-Chitade-Resume.pdf ·· static file, served as-is  ᗧ
 
 Does it do what it should?       yes, for the buttons
 Does it do only that?            yes
 Does anything else break?        yes, the old resume URL still serves the old file   (B1)
 Would the tests catch a break?   no tests
 
-B1  Blocker · observed
+B1  ■ Blocker · observed                                       Old URL › static file
     Where   public/Sarthak-Chitade-Resume.pdf
     What    GET /Sarthak-Chitade-Resume.pdf → 200, the old one-page resume
     Why     Any bookmark, search result or shared link to the old URL hands out an outdated resume,
             silently
     Fix     Redirect the old path to /resume in next.config.mjs, then delete the stale file
 
-F1  Fix now · 2 min
+F1  ▲ Fix now · 2 min                                          Download › redirect
     Where   next.config.mjs:4
     What    The comment calls the old PDF "a fallback", but nothing ever falls back to it
     Fix     Remove the comment along with the file
 
-L1  Later · low
-    Where   next.config.mjs:10
-    What    The download depends on Drive alone; an unshared or deleted file breaks both buttons
-    Fix     Host the file on Vercel Blob, or serve it from a route that can fall back
+LATER AND NOTES
+  L1  ● low   next.config.mjs:10   Drive is the only source; an unshared file breaks both buttons
+                                   → host it on Vercel Blob, or serve it from a route that can fall back
 
-Good choices worth keeping
+KEEP
   - A temporary (307) redirect, so browsers won't remember the Drive target if it ever changes
   - One constant drives both buttons, so the switch was a one-line change
+
+NEXT  B1 → F1
 
 Bottom line: Not ready: fix B1.
 ```
 
 The blocker was in a change that had already shipped, and the diff itself looked fine: the buttons
 worked. It surfaced because the review asked who else uses the thing being replaced.
+
+### Posting it to a pull request or merge request
+
+Ask "post the review on the PR" and it posts to **GitHub or GitLab**, whichever your remote is, using the
+`gh` or `glab` CLI you're already signed in to. It shows you the exact comment first and posts only after
+your OK.
+
+- **One comment, kept up to date.** Re-running the review edits its earlier comment instead of adding
+  another one.
+- **Plain Markdown both platforms render:** a verdict alert, the flow as a Mermaid diagram, a table of
+  what must be fixed now, and a collapsed section per flow. Meaning is carried by words and shapes
+  (`■ ▲ ● – ✓`), never colour alone.
+- **Line threads for blockers only,** at most five, so the diff isn't flooded.
+- **Scales to big changes.** Three flows in full, the rest folded; clean steps folded into `✓ 4 steps`;
+  later items and notes collapsed. A change that does several unrelated things gets a finding suggesting a
+  split.
+
+**Optional review card.** A team can turn on an image of the verdict and flow track at the top of the
+comment. It is only stored privately, under the code's own access: GitLab project uploads, or a separate
+assets repo on GitHub kept as a single-commit snapshot so it never bloats. Cards are deleted 30 days after
+the PR/MR closes (configurable), and the comment keeps the full review in text.
 
 ## Install
 
@@ -134,7 +163,7 @@ Then run it on a branch you are about to push:
 /context-aware-code-review
 ```
 
-Or just ask: "review my branch", "review this PR".
+Or just ask: "review my branch", "review this PR", "post the review on the MR".
 
 ## Roadmap
 
