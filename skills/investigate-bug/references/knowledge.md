@@ -126,9 +126,9 @@ The commit of the last skeleton scan or incremental refresh:
 - The changes are **shown at the stop that ends the run**: stop 2 normally; stop 1 if the user stops there
   or the bug was not reproduced (what was mapped and verified is still worth keeping). Show them as a list
   of added, updated and dropped facts per file.
-- **Committed only with the user's OK**, as their own commit, after the fix commit. The fix commit's sha
-  in the past-bugs line (and `checkedAt`) is the one thing filled in after that OK, once the fix commit
-  exists; everything else is shown at the stop exactly as it will be committed.
+- **Committed only with the user's OK**, as their own commit, after the fix commit. Two things are
+  filled in after that OK, once the fix commit exists: the fix commit's sha in the past-bugs line, and
+  `checkedAt` (set to that sha). Everything else is shown at the stop exactly as it will be committed.
   The commit goes:
   - on the fix branch when there is one;
   - otherwise on the current branch, unless it is the default branch, in which case on a new branch

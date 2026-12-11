@@ -129,22 +129,22 @@ REPRODUCED     local app as tester · 4 steps · 03-after-save.png
   Failing      PUT /api/items/1 → 400 {"error":"name is required"}
 
 ROOT CAUSE
-C1  ■ public/items.js:28 · observed
+C1  ■ public/app.js:20 · observed
     The save handler sends { title } but the API validates { name }, so every edit is rejected.
     Chain (symptom → cause)
-      public/items.js:41   shows "Saved" without checking the response status
-      server.mjs:63        PUT /api/items/:id returns 400 when `name` is missing
-      public/items.js:28   builds the body as { title }, never { name }
+      public/app.js:21     shows "Saved" without checking the response status
+      server.mjs:74        PUT /api/items/:id returns 400 when `name` is missing
+      public/app.js:20     builds the body as { title }, never { name }
 
 RULED OUT
   H2  "the server accepts it but doesn't persist"   observed: the PUT returned 400 (network.json #2)
 
 SIBLINGS                                      3 other matches checked and safe
-  S1  ■ same bug   public/items.js:57   the Duplicate action builds the same { title } body
+  S1  ■ same bug   public/app.js:25     the Duplicate action builds the same { title } body
 
 PROPOSED FIX
   What         Send `name` in both the save and duplicate bodies; show an error when the PUT fails
-  Touches      public/items.js
+  Touches      public/app.js
   Could affect ▲ anything else that reads the item form body (none found)
   Test         test/items.test.mjs: PUT with the page's body → 200. Fails today with 400
   Siblings     fixes S1

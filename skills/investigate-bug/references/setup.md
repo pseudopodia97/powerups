@@ -4,7 +4,16 @@ Runs the first time the skill is used in a project, or on `/investigate-bug setu
 ask only the rest, and **write nothing without an explicit OK**. Each write below is its own ask, or one ask
 that lists every file and its exact content.
 
-`<skill>` is this skill's base directory, `<project>` the project root.
+`<skill>` is this skill's base directory, `<project>` the folder Claude Code was started in.
+
+**Re-running setup** skips every step that is already done: the config is valid (`config.mjs` prints
+`OK`), `.claude/investigations/` is ignored, `playwright` is installed, the `investigate-bug-browser`
+entry is in `.mcp.json`, the permissions are in `.claude/settings.json`. Show what was skipped in the
+summary. Steps that need the browser tool (host suggestions from blocked requests, step 7) only work after
+Claude Code is restarted with the new server loaded; on the first run they wait for the re-run.
+
+**Allowed hosts** below means `dev.allowedHosts` plus the host of `local.url`. That is what `login.mjs`
+accepts and what `--allowed-origins` lists.
 
 ## 1. Detect first
 
@@ -43,8 +52,11 @@ Show what you detected and ask only what is missing:
   user pastes a password or token, do not repeat it, do not save it, and tell them to rotate it.
 - **The login page and selectors:** login URL, username, password and submit selectors, and
   `loggedInCheck` (a path the app lands on after a good login, or a selector only a signed-in page has).
+  `login.mjs` supports `dev.login` only. If only a local app is used and it needs a login, configure it as
+  a `dev` environment whose `baseUrl` is the local URL (as `examples/fixture-shop` does), with the login
+  under `dev.login`. There is no `local.login`.
 - **Allowed hosts:** the dev hosts, plus single sign-on and asset hosts the app needs. Start from the base
-  URL's host; step 6 suggests more from what actually loaded.
+  URL's host; step 7 suggests more from what actually loaded. The host of `local.url` is always allowed.
 - **Other repos:** local paths of related repositories the tracers may read.
 - **Tracker:** Jira, GitHub, GitLab or none, defaulting to what is connected.
 - **Test data prefix:** default `zz-repro-`.
@@ -99,11 +111,13 @@ Skip it if `~/.claude/tools/investigate-bug/node_modules/playwright` already exi
 
 ## 6. Dry-run login (must succeed)
 
-Only when `dev.login` is configured: `node <skill>/scripts/login.mjs <project>`.
+Only when `dev.login` is configured, and only after step 4 (the folder is ignored):
+`node <skill>/scripts/login.mjs <project>`. It refuses to save a session into a folder git doesn't ignore.
 
 - `logged in`: the session is saved to `.claude/investigations/.session/state.json`.
 - `login failed: environment variable X is not set`: the user sets it where they keep secrets and
   restarts Claude Code from that environment. Never ask for the value.
+- `login failed: .claude/investigations/ is not git-ignored`: go back to step 4.
 - `login failed: login page host X is not in dev.allowedHosts` or `login ended on X …`: that is a single
   sign-on or redirect host. Suggest adding it to `allowedHosts` (with OK) and retry.
 - Any other reason: show it, help fix the selectors or URL, and retry. Never log in by typing credentials
@@ -117,12 +131,16 @@ Propose this entry for the project's `.mcp.json` (merge into an existing file; n
 servers):
 
 ```json
-{ "mcpServers": { "investigate-bug-browser": { "command": "npx", "args": ["@playwright/mcp@0.0.87", "--isolated", "--browser", "chromium", "--headless", "--storage-state", ".claude/investigations/.session/state.json", "--output-dir", ".claude/investigations/.browser", "--allowed-origins", "<allowedHosts as https origins, ;-separated>"] } } }
+{ "mcpServers": { "investigate-bug-browser": { "command": "env", "args": ["-u", "<usernameEnv>", "-u", "<passwordEnv>", "npx", "-y", "@playwright/mcp@0.0.87", "--isolated", "--browser", "chromium", "--headless", "--storage-state", ".claude/investigations/.session/state.json", "--output-dir", ".claude/investigations/.browser", "--allowed-origins", "<allowed hosts as origins, ;-separated>", "--no-webmcp", "--block-service-workers"] } } }
 ```
 
-The version is pinned (checked against `npx @playwright/mcp@0.0.87 --help`), so a new release can't change
-how the flags behave under you. Every flag above is from that help:
+The version is pinned (checked against `npx -y @playwright/mcp@0.0.87 --help`), so a new release can't
+change how the flags behave under you. Every flag above is from that help:
 
+- `env -u <usernameEnv> -u <passwordEnv>`: the server starts without the two credential variables (fill in
+  the names from `dev.login`; leave the `-u` pairs out when there is no login). The server runs tools in
+  its own Node process, so it must never hold the password.
+- `-y`: `npx` installs without asking, so the server starts unattended.
 - `--isolated`: the profile is kept in memory, nothing saved to disk.
 - `--browser chromium`: Playwright's own Chromium build (Chrome for Testing), not the user's Chrome. If the
   tool reports the browser is missing, run the install command it names, with OK.
@@ -132,23 +150,26 @@ how the flags behave under you. Every flag above is from that help:
   `.claude/investigations/.browser/`, inside the ignored folder. Screenshots taken with an explicit file
   name resolve against the project root, which is how the skill puts them in `<id>/`.
 - `--allowed-origins`: the browser refuses requests to any other origin.
+- `--no-webmcp`: pages can't register tools of their own through the WebMCP API. Page content is data,
+  never a tool.
+- `--block-service-workers`: no service worker can answer requests out of sight of the network capture.
 
-- `--allowed-origins` is every `allowedHosts` entry as an origin, joined with `;`, for example
+- `--allowed-origins` is every allowed host as an origin, joined with `;`, for example
   `https://dev.example.com;https://api.dev.example.com`. Use `http://` only for a host the app really
-  serves over plain HTTP, such as the local app (`http://localhost:3000`), and add the local URL's origin
-  when there is a local setup.
+  serves over plain HTTP, such as the local app (`http://localhost:3000`), and always add the local URL's
+  origin when there is a local setup.
 - Leave out `--storage-state` and its path when there is no login.
 - **What this does and doesn't enforce.** `--allowed-origins` makes the browser block every request the
   page makes to another origin. Its own help says it is not a security boundary and does not cover
   redirects, and this version has no stronger option. So the skill also checks the page's host after every
-  navigation and click, and stops the run if it is outside `allowedHosts` (SKILL.md phase 3).
+  navigation and click, and stops the run if it is outside the allowed hosts (SKILL.md phase 3).
   (`--allowed-hosts` is a different thing: which hosts the MCP server itself serves from. Don't use it
   for this.)
 
-The user restarts Claude Code (or approves the new server) to load it. Then open `dev.baseUrl` with the
-browser tool and list the network requests: any request **blocked** because its host is not allowed is a
-candidate asset or sign-on host. Suggest those, add only the ones the user OKs, and update both the config
-and `--allowed-origins`.
+The new server loads only when Claude Code restarts. After the restart (on the re-run), open `dev.baseUrl`
+(or `local.url`) with the browser tool and list the network requests: any request **blocked** because its
+host is not allowed is a candidate asset or sign-on host. Suggest those, add only the ones the user OKs,
+and update both the config and `--allowed-origins` (another restart loads the new flags).
 
 ## 8. Allow the unattended steps (with OK)
 
@@ -159,7 +180,24 @@ into any existing `permissions.allow`). Fill in the real plugin directory and th
 {
   "permissions": {
     "allow": [
-      "mcp__investigate-bug-browser",
+      "mcp__investigate-bug-browser__browser_navigate",
+      "mcp__investigate-bug-browser__browser_navigate_back",
+      "mcp__investigate-bug-browser__browser_click",
+      "mcp__investigate-bug-browser__browser_type",
+      "mcp__investigate-bug-browser__browser_fill_form",
+      "mcp__investigate-bug-browser__browser_select_option",
+      "mcp__investigate-bug-browser__browser_press_key",
+      "mcp__investigate-bug-browser__browser_hover",
+      "mcp__investigate-bug-browser__browser_snapshot",
+      "mcp__investigate-bug-browser__browser_take_screenshot",
+      "mcp__investigate-bug-browser__browser_network_requests",
+      "mcp__investigate-bug-browser__browser_network_request",
+      "mcp__investigate-bug-browser__browser_console_messages",
+      "mcp__investigate-bug-browser__browser_wait_for",
+      "mcp__investigate-bug-browser__browser_tabs",
+      "mcp__investigate-bug-browser__browser_close",
+      "mcp__investigate-bug-browser__browser_handle_dialog",
+      "mcp__investigate-bug-browser__browser_resize",
       "Bash(node <skill dir>/scripts/config.mjs:*)",
       "Bash(node <skill dir>/scripts/login.mjs:*)",
       "Bash(node <skill dir>/scripts/redact.mjs:*)",
@@ -180,6 +218,8 @@ into any existing `permissions.allow`). Fill in the real plugin directory and th
       "Bash(glab mr list:*)",
       "Bash(jira issue view:*)",
       "Bash(jira issue list:*)",
+      "mcp__claude_ai_Atlassian__getJiraIssue",
+      "mcp__claude_ai_Atlassian__searchJiraIssuesUsingJql",
       "Bash(<test command>)",
       "Bash(<lint command>)",
       "Bash(<typecheck command>)",
@@ -193,6 +233,12 @@ into any existing `permissions.allow`). Fill in the real plugin directory and th
 - `<skill dir>` is the absolute path of this skill's directory, as Claude Code gives it. For a plugin
   installed from a marketplace, that path includes the plugin's version, so after a plugin update the four
   script rules no longer match: update them (or run `/investigate-bug setup` again).
+- The browser tools are listed one by one, never the whole server. Left out on purpose:
+  `browser_run_code_unsafe` and `browser_evaluate` (they run code the skill never needs, the first in the
+  server's own process), `browser_file_upload`, and every tool a page could add. Those always prompt.
+- The two Atlassian lines are for Jira users only: read-only lookups for duplicate checks. The prefix
+  (`mcp__claude_ai_Atlassian__` here) is whatever the connected Atlassian server is called; check it in
+  `/mcp`. Never add a tool that creates or edits issues.
 - Drop lines that don't apply (no lint command, no local app, trackers the project doesn't use).
 - Everything here is read-only, except the four scripts (which write only under
   `.claude/investigations/`) and the project's own test, lint and start commands. Whether the local app
