@@ -133,5 +133,7 @@ The commit of the last skeleton scan or incremental refresh:
   - on the fix branch when there is one;
   - otherwise on the current branch, unless it is the default branch, in which case on a new branch
     `knowledge/<short-slug>`.
+- Stage only the knowledge files by name (`git add .claude/knowledge/<file> …`), never `git add -A` or
+  `git add .`.
 - Message: `Update the knowledge base for <feature>` (or the repo's own commit style). Never push without
   being asked; the change is reviewed in the MR/PR like any other.

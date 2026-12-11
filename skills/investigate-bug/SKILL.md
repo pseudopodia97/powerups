@@ -200,9 +200,10 @@ Then **wait**. The engineer can:
 
 After approval only.
 
-**Branch.** Record the base sha (`git rev-parse HEAD`), then create `fix/<short-slug>` from it. Never fix on
-the default branch. If the working tree has uncommitted changes, ask first; never stash, reset or discard
-them.
+**Branch.** Record the base sha (`git rev-parse HEAD`) and the untracked files
+(`git ls-files --others --exclude-standard`) as the "before" list in the run folder, then create
+`fix/<short-slug>` from it. Never fix on the default branch. If the working tree has uncommitted changes,
+ask first; never stash, reset or discard them.
 
 1. **Write a test that fails** on the current code, for the reason found. Run it and see it fail. If it
    can't be made to fail and the project can test that layer, the cause is wrong: stop and say so. No unit
@@ -224,8 +225,9 @@ them.
    app needs a login `login.mjs` doesn't cover, record `test only` and say why, or ask; never type
    credentials into the browser.
 
-**Building the diff,** in every repo touched: list new files with `git status --porcelain`, mark each with
-`git add -N <file>` (intent to add, so untracked files show up), then run `git diff <base sha>`. The
+**Building the diff,** in every repo touched: `git diff <base sha>` for tracked changes, plus
+`git diff --no-index /dev/null <file>` for each file this run created (untracked now and not in the
+"before" list). Never show other untracked files, and never touch the index before the OK at stop 2. The
 verifier and stop 2 both get this diff, so new tests and new source files are never missing.
 
 **Fixing another repo** only with the access granted at stop 1 for this run: learn it as in phase 1 (or
@@ -242,7 +244,9 @@ now passes, the test, lint and typecheck results, the verifier's verdict, the re
 confirmed the fix, and the pending knowledge changes.
 
 **Wait for an explicit OK** before committing. Then commit each repo separately, in that repo's commit
-style, then the knowledge changes as their own commit on the fix branch. Pushing and opening an MR/PR are
+style, then the knowledge changes as their own commit on the fix branch. Stage files by name
+(`git add <file> …`), only the ones this run changed or created; never `git commit -a`, `git add -A` or
+`git add .`. Pushing and opening an MR/PR are
 separate asks. After the commit, offer to update the ticket with the cause, the fix and acceptance
 criteria ([references/tracker.md](references/tracker.md)); post only after OK.
 

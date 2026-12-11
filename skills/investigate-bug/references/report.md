@@ -178,7 +178,8 @@ RE-RUN         <where> · <the steps again> → <what happened now>
 
 CHANGES
   <repo>  fix/<short-slug>   <file> +<a> −<d>, <file> +<a> −<d>     (one line per repo)
-  (then the full diff of each repo: `git add -N` on new files, then `git diff <base sha>`)
+  (then the full diff of each repo: `git diff <base sha>`, plus `git diff --no-index /dev/null <file>`
+   for each file the run created)
 
 KNOWLEDGE (pending)
   features/<name>.md   + <fact>   ~ <fact updated>   − <fact dropped>
@@ -203,6 +204,7 @@ Rules for stop 2:
 - `READY TO COMMIT` only when the test failed before and passes now (or the reproduction is the proof), the
   checks pass, and the verifier says `addresses the cause`. Otherwise `NOT READY` with the reason, and the
   engineer decides.
-- Show the full diff of every repo touched, not only the stat line, including new files (mark them with
-  `git add -N` before `git diff <base sha>`; a plain `git diff` leaves untracked files out).
+- Show the full diff of every repo touched, not only the stat line, including the files the run created
+  (untracked and not in the run's "before" list). Never show the user's other untracked files.
+- On OK, stage by name (`git add <file> …`); never `git commit -a`, `git add -A` or `git add .`.
 - Never commit, push or post anything from this screen without the explicit OK.
