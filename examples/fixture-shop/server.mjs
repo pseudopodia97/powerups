@@ -91,7 +91,7 @@ export function createServer() {
 export function start(port = Number(process.env.PORT ?? 4310)) {
   return new Promise((resolve) => {
     const server = createServer()
-    server.listen(port, () => resolve(server))
+    server.listen(port, 'localhost', () => resolve(server))
   })
 }
 

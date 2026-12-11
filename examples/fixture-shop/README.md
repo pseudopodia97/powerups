@@ -25,6 +25,7 @@ Prerequisites:
 
 - [ ] The plugin is installed locally in Claude Code.
 - [ ] `FIXTURE_USER` and `FIXTURE_PASSWORD` are set in the shell that starts Claude Code.
+- [ ] `.claude/investigate-bug.json` is moved aside (for example `mv .claude/investigate-bug.json /tmp/`) so first-use setup runs. The committed file shows the result setup should produce.
 - [ ] `node server.mjs` is running in `examples/fixture-shop`, and Claude Code is started in that directory.
 
 Run `/investigate-bug` with this report, exactly:
