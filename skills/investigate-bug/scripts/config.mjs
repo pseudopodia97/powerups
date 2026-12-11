@@ -13,6 +13,14 @@ const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/
 const TRACKERS = ['jira', 'github', 'gitlab', 'none']
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isStr = (v) => typeof v === 'string' && v.length > 0
+const parseHttp = (v) => {
+  try {
+    const u = new URL(v)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u : null
+  } catch {
+    return null
+  }
+}
 
 export function loadConfig(projectDir) {
   const file = join(projectDir, '.claude', 'investigate-bug.json')
@@ -26,8 +34,8 @@ export function loadConfig(projectDir) {
   let raw
   try {
     raw = JSON.parse(text)
-  } catch (e) {
-    throw new ConfigError(`${file} is not valid JSON: ${e.message}`)
+  } catch {
+    throw new ConfigError(`${file} is not valid JSON`)
   }
   if (!isObj(raw)) throw new ConfigError(`${file} must contain a JSON object`)
   return { testDataPrefix: 'zz-repro-', tracker: 'none', ...raw }
@@ -37,22 +45,23 @@ export function validateConfig(cfg) {
   const errors = []
   if (!isObj(cfg)) return { ok: false, errors: ['config must be an object'] }
 
-  const hasDev = isObj(cfg.dev) && cfg.dev.baseUrl !== undefined
+  const hasDev = cfg.dev !== undefined
   const hasLocal = cfg.local !== undefined
 
   if (!hasDev && !hasLocal) errors.push('config needs dev.baseUrl or local')
 
   if (hasDev) {
+    if (!isObj(cfg.dev)) errors.push('dev must be an object')
+  }
+  if (hasDev && isObj(cfg.dev)) {
     const dev = cfg.dev
-    let host = null
-    if (!isStr(dev.baseUrl)) errors.push('dev.baseUrl must be a URL string')
-    else {
-      try { host = new URL(dev.baseUrl).host } catch { errors.push('dev.baseUrl is not a valid URL') }
-    }
+    let url = null
+    if (dev.baseUrl === undefined) errors.push('dev.baseUrl is required when dev is set')
+    else if (!isStr(dev.baseUrl) || !(url = parseHttp(dev.baseUrl))) errors.push('dev.baseUrl must be an http(s) URL')
     if (!Array.isArray(dev.allowedHosts) || dev.allowedHosts.length === 0 || !dev.allowedHosts.every(isStr)) {
       errors.push('dev.allowedHosts must be a non-empty array of host names')
-    } else if (host && !dev.allowedHosts.includes(host) && !dev.allowedHosts.includes(new URL(dev.baseUrl).hostname)) {
-      errors.push(`dev.baseUrl host ${host} must be listed in dev.allowedHosts`)
+    } else if (url && !dev.allowedHosts.includes(url.host) && !dev.allowedHosts.includes(url.hostname)) {
+      errors.push(`dev.baseUrl host ${url.host} must be listed in dev.allowedHosts`)
     }
     if (dev.login !== undefined) {
       if (!isObj(dev.login)) errors.push('dev.login must be an object')
@@ -68,13 +77,13 @@ export function validateConfig(cfg) {
         }
       }
     }
-  } else if (cfg.dev !== undefined && !isObj(cfg.dev)) {
-    errors.push('dev must be an object')
   }
 
   if (hasLocal) {
     if (!isObj(cfg.local) || !isStr(cfg.local.start) || !isStr(cfg.local.url)) {
       errors.push('local must have string fields start and url')
+    } else if (!parseHttp(cfg.local.url)) {
+      errors.push('local.url must be an http(s) URL')
     }
   }
 

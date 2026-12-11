@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadConfig, validateConfig } from '../config.mjs'
+import { loadConfig, validateConfig, ConfigError } from '../config.mjs'
 
 const LOGIN_KEYS = ['url', 'usernameEnv', 'passwordEnv', 'usernameSelector', 'passwordSelector', 'submitSelector', 'loggedInCheck']
 const DEV_KEYS = ['baseUrl', 'allowedHosts']
@@ -44,3 +44,13 @@ test('login env fields must be variable names, not values', () => assert.match(v
 test('the error never echoes the rejected passwordEnv value', () => assert.doesNotMatch(validateConfig(hosted({ passwordEnv: 'hunter2 pass' })).errors.join(), /hunter2/))
 test('tracker must be one of jira, github, gitlab, none', () => assert.equal(validateConfig(hosted({ tracker: 'linear' })).ok, false))
 test('missing file returns null', () => assert.equal(loadConfig(emptyTmpDir()), null))
+
+test('invalid JSON error does not echo file contents', () => {
+  const dir = emptyTmpDir()
+  mkdirSync(join(dir, '.claude'))
+  writeFileSync(join(dir, '.claude', 'investigate-bug.json'), '{"dev": {"login": {"passwordEnv": "hunter2"')
+  assert.throws(() => loadConfig(dir), (e) => e instanceof ConfigError && !/hunter2/.test(e.message) && /is not valid JSON/.test(e.message))
+})
+test('dev without baseUrl is an error', () => assert.match(validateConfig({ dev: { allowedHosts: ['a.com'] }, local: { start: 'x', url: 'http://localhost:3000' } }).errors.join(), /dev\.baseUrl is required when dev is set/))
+test('baseUrl must be http(s)', () => assert.match(validateConfig(hosted({ baseUrl: 'javascript:x' })).errors.join(), /dev\.baseUrl must be an http\(s\) URL/))
+test('local.url must be http(s)', () => assert.match(validateConfig({ local: { start: 'x', url: 'javascript:x' } }).errors.join(), /local\.url must be an http\(s\) URL/))
