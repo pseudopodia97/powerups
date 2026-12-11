@@ -4,11 +4,14 @@ import { fileURLToPath } from 'node:url'
 const MASK = '[redacted]'
 const MAX_BODY = 20000
 const HEADER_NAMES = new Set(['authorization', 'cookie', 'set-cookie', 'x-api-key', 'proxy-authorization'])
-const HEADER_PATTERN = /token|secret|session/i
-const BODY_KEY_PATTERN = /token|secret|password|session/i
+const HEADER_PATTERN = /token|secret|session|key|auth|credential|cookie/i
+const BODY_KEY_PATTERN = /token|secret|password|session|key|auth|credential|cookie/i
 const QUERY_KEY_PATTERN = /token|key|secret|password|session|sig|code/i
 const URL_HEADERS = new Set(['location', 'referer', 'origin', 'content-location'])
 const JWT = /eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g
+const SCHEME_VALUE = /\b([Bb]earer|Basic)\s+\S+/g
+
+const redactText = (s) => (typeof s === 'string' ? s.replace(SCHEME_VALUE, `$1 ${MASK}`) : s)
 
 function redactHeaders(headers) {
   if (!headers || typeof headers !== 'object') return headers
@@ -17,7 +20,7 @@ function redactHeaders(headers) {
     const lower = name.toLowerCase()
     if (HEADER_NAMES.has(lower) || HEADER_PATTERN.test(name)) out[name] = MASK
     else if (URL_HEADERS.has(lower) && typeof value === 'string') out[name] = redactUrl(value)
-    else out[name] = value
+    else out[name] = redactText(value)
   }
   return out
 }
@@ -29,7 +32,7 @@ function redactJsonValue(v) {
     for (const [k, val] of Object.entries(v)) out[k] = BODY_KEY_PATTERN.test(k) ? MASK : redactJsonValue(val)
     return out
   }
-  return v
+  return redactText(v)
 }
 
 function maskParams(params, pattern = QUERY_KEY_PATTERN) {
@@ -67,7 +70,7 @@ function redactBody(body) {
   try {
     text = JSON.stringify(redactJsonValue(JSON.parse(body)))
   } catch {
-    text = body
+    text = redactText(body)
     if (text.includes('=')) {
       const form = new URLSearchParams(text)
       if (maskParams(form, BODY_KEY_PATTERN)) text = form.toString()

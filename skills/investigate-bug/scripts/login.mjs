@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { loadConfig, validateConfig } from './config.mjs'
+import { allowedHosts, loadConfig, validateConfig } from './config.mjs'
 
 const WAIT_MS = 30000
 const fail = (reason) => ({ ok: false, reason })
@@ -24,9 +25,27 @@ class StepError extends Error {
   }
 }
 
-export async function login({ config, env, statePath, chromium }) {
-  const dev = config.dev
-  const l = dev.login
+// 'ignored', 'not ignored', or 'no repo' (git exits 128 outside a repository).
+function ignoreState(projectDir, path) {
+  try {
+    execFileSync('git', ['check-ignore', '-q', path], { cwd: projectDir, stdio: 'ignore' })
+    return 'ignored'
+  } catch (e) {
+    if (e.status === 1) return 'not ignored'
+    if (e.status === 128) return 'no repo'
+    return 'unknown'
+  }
+}
+
+// The password as it may appear in saved state: raw, URL-encoded, JSON-escaped once or twice.
+const passwordForms = (pw) => {
+  const once = JSON.stringify(pw).slice(1, -1)
+  return [pw, encodeURIComponent(pw), once, JSON.stringify(once).slice(1, -1)]
+}
+
+export async function login({ config, env, statePath, chromium, projectDir = process.cwd() }) {
+  const l = config.dev.login
+  const allowed = allowedHosts(config)
   const username = env[l.usernameEnv]
   if (!username) return fail(`environment variable ${l.usernameEnv} is not set`)
   const password = env[l.passwordEnv]
@@ -36,6 +55,10 @@ export async function login({ config, env, statePath, chromium }) {
   const childEnv = { ...process.env, ...env }
   delete childEnv[l.usernameEnv]
   delete childEnv[l.passwordEnv]
+
+  const ignored = ignoreState(projectDir, dirname(statePath))
+  if (ignored === 'not ignored') return fail('.claude/investigations/ is not git-ignored')
+  if (ignored === 'unknown') return fail('could not check that .claude/investigations/ is git-ignored')
 
   const tmpPath = `${statePath}.tmp`
   let browser
@@ -58,7 +81,7 @@ export async function login({ config, env, statePath, chromium }) {
     } catch {
       return fail('error at goto')
     }
-    if (!hostAllowed(loginUrl, dev.allowedHosts)) {
+    if (!hostAllowed(loginUrl, allowed)) {
       return fail(`login page host ${loginUrl.host} is not in dev.allowedHosts`)
     }
 
@@ -73,7 +96,7 @@ export async function login({ config, env, statePath, chromium }) {
     } catch {
       return fail('error at wait')
     }
-    if (!hostAllowed(finalUrl, dev.allowedHosts)) {
+    if (!hostAllowed(finalUrl, allowed)) {
       return fail(`login ended on ${finalUrl.host}, which is not in dev.allowedHosts`)
     }
     const check = l.loggedInCheck
@@ -88,7 +111,7 @@ export async function login({ config, env, statePath, chromium }) {
       await context.storageState({ path: tmpPath })
       chmodSync(tmpPath, 0o600)
       const saved = readFileSync(tmpPath, 'utf8')
-      if (saved.includes(password) || saved.includes(encodeURIComponent(password))) {
+      if (passwordForms(password).some((f) => saved.includes(f))) {
         rmSync(tmpPath, { force: true })
         return true
       }
@@ -131,8 +154,9 @@ async function main() {
     out('playwright is not installed; run setup')
   }
 
-  const statePath = join(process.argv[2] ?? '.', '.claude', 'investigations', '.session', 'state.json')
-  const r = await login({ config, env: process.env, statePath, chromium })
+  const projectDir = process.argv[2] ?? '.'
+  const statePath = join(projectDir, '.claude', 'investigations', '.session', 'state.json')
+  const r = await login({ config, env: process.env, statePath, chromium, projectDir })
   if (!r.ok) out(r.reason)
   console.log('logged in')
 }

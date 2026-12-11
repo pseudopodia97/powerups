@@ -55,6 +55,26 @@ test('redaction happens before truncation', () => {
   assert.doesNotMatch(redactCapture({ method: 'POST', url: '/', status: 200, responseBody: big }).responseBody, /hunter2/)
 })
 
+test('headers named like key, auth, credential or cookie are replaced', () => {
+  const out = redactCapture({ method: 'GET', url: '/', status: 200, requestHeaders: { apikey: 'k1', 'X-Auth-User': 'u', 'X-Credential': 'c', 'X-Cookie-Id': 'i', Accept: 'json' } })
+  assert.deepEqual(out.requestHeaders, { apikey: '[redacted]', 'X-Auth-User': '[redacted]', 'X-Credential': '[redacted]', 'X-Cookie-Id': '[redacted]', Accept: 'json' })
+})
+test('JSON body keys apiKey, auth and credentials are redacted', () => {
+  const out = redactCapture({ method: 'POST', url: '/', status: 200, requestBody: JSON.stringify({ apiKey: 'k', auth: { user: 'u' }, credentials: ['c'], name: 'n' }) })
+  assert.deepEqual(JSON.parse(out.requestBody), { apiKey: '[redacted]', auth: '[redacted]', credentials: '[redacted]', name: 'n' })
+})
+test('Bearer and Basic values inside a console line are redacted', () => {
+  const out = redactCapture({ method: 'CONSOLE', url: '/p', status: 0, requestHeaders: {}, responseHeaders: {}, requestBody: '', responseBody: 'fetch failed with Authorization: Bearer opaque456 retrying' })
+  assert.doesNotMatch(out.responseBody, /opaque456/)
+  assert.match(out.responseBody, /Bearer \[redacted\] retrying/)
+  const basic = redactCapture({ method: 'CONSOLE', url: '/p', status: 0, responseBody: 'sent Basic dXNlcjpwdw==' })
+  assert.doesNotMatch(basic.responseBody, /dXNlcjpwdw/)
+})
+test('Bearer values inside JSON string values are redacted and the JSON stays valid', () => {
+  const out = redactCapture({ method: 'GET', url: '/', status: 200, responseBody: JSON.stringify({ msg: 'got Bearer opaque789 here' }) })
+  assert.deepEqual(JSON.parse(out.responseBody), { msg: 'got Bearer [redacted] here' })
+})
+
 const CLI = fileURLToPath(new URL('../redact.mjs', import.meta.url))
 test('CLI redacts an array of captures', () => {
   const input = JSON.stringify([{ method: 'GET', url: '/a?token=abc', status: 200 }])

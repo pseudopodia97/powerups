@@ -100,3 +100,35 @@ test('parseFeatureFile names the missing field', () => {
   }
   assert.throws(() => parseFeatureFile('---\nfeature: f\ncheckedAt: a\nverifiedOn: 2026-12-11\n---\n'), /anchors/)
 })
+test('a project in a subfolder of the repo gets project-relative paths', () => {
+  const sub = 'apps/web'
+  edit(`${sub}/${FILE}`)
+  commit()
+  const base = git('rev-parse', 'HEAD')
+  edit(`${sub}/${FILE}`)
+  edit('README.md')
+  commit()
+  const dir = join(repo, sub)
+  assert.deepEqual(changedSince(dir, base), [FILE])
+  assert.deepEqual(checkFreshness(dir, parsed(base), '2026-12-11'), { status: 'changed', files: [FILE] })
+})
+test('parseFeatureFile accepts a zero-indent anchors list', () => {
+  const text = `---
+feature: item-editor
+checkedAt: a1b2c3d
+verifiedOn: 2026-12-11
+anchors:
+- file: src/items/ItemForm.tsx
+  symbol: handleSave
+- file: src/items/api.ts
+---
+`
+  assert.deepEqual(parseFeatureFile(text).anchors, [
+    { file: 'src/items/ItemForm.tsx', symbol: 'handleSave' },
+    { file: 'src/items/api.ts' },
+  ])
+})
+test('an impossible date throws an error naming the field', () => {
+  assert.throws(() => checkFreshness(repo, parsed(sha0, '2026-13-45'), '2026-12-11'), /verifiedOn/)
+  assert.throws(() => checkFreshness(repo, parsed(sha0, '2026-02-30'), '2026-12-11'), /verifiedOn/)
+})

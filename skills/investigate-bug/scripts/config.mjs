@@ -41,6 +41,14 @@ export function loadConfig(projectDir) {
   return { testDataPrefix: 'zz-repro-', tracker: 'none', ...raw }
 }
 
+// The hosts a run may open: dev.allowedHosts plus the host of local.url.
+export function allowedHosts(cfg) {
+  const hosts = [...(Array.isArray(cfg?.dev?.allowedHosts) ? cfg.dev.allowedHosts : [])]
+  const local = typeof cfg?.local?.url === 'string' ? parseHttp(cfg.local.url) : null
+  if (local) for (const h of [local.host, local.hostname]) if (!hosts.includes(h)) hosts.push(h)
+  return hosts
+}
+
 export function validateConfig(cfg) {
   const errors = []
   if (!isObj(cfg)) return { ok: false, errors: ['config must be an object'] }

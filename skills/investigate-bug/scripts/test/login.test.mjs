@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { login } from '../login.mjs'
@@ -25,7 +26,7 @@ const cfg = () => ({
 })
 const creds = () => ({ REPRO_USERNAME: 'tester', REPRO_PASSWORD: PW })
 
-function fake({ finalUrl = 'https://dev.example.com/dashboard', gotoUrl = 'https://dev.example.com/login', failFill = false, leak = false, closed = [], fills = [], launchArgs = [] } = {}) {
+function fake({ finalUrl = 'https://dev.example.com/dashboard', gotoUrl = 'https://dev.example.com/login', failFill = false, leak = false, leakText, closed = [], fills = [], launchArgs = [] } = {}) {
   return {
     async launch(opts) {
       launchArgs.push(opts)
@@ -54,7 +55,7 @@ function fake({ finalUrl = 'https://dev.example.com/dashboard', gotoUrl = 'https
               }
             },
             async storageState({ path }) {
-              writeFileSync(path, leak ? JSON.stringify({ v: filled }) : '{}')
+              writeFileSync(path, leakText ? leakText(filled) : leak ? JSON.stringify({ v: filled }) : '{}')
             },
           }
         },
@@ -144,4 +145,55 @@ test('a previous state file is removed at the start of an attempt', async () => 
   assert.equal(existsSync(p), true)
   await login({ config: cfg(), env: creds(), statePath: p, chromium: fake({ finalUrl: 'https://dev.example.com/nope' }) })
   assert.equal(existsSync(p), false)
+})
+
+const PW2 = 'pa"ss\\wd'
+for (const [name, leakText] of [
+  ['JSON-escaped', (f) => JSON.stringify({ v: f })],
+  ['double JSON-escaped', (f) => JSON.stringify({ v: JSON.stringify({ x: f }) })],
+]) {
+  test(`state holding the password ${name} is refused`, async () => {
+    const p = statePath + '.esc' + name.length
+    const env = { REPRO_USERNAME: 'tester', REPRO_PASSWORD: PW2 }
+    const r = await login({ config: cfg(), env, statePath: p, chromium: fake({ leakText }) })
+    assert.deepEqual(r, { ok: false, reason: 'login page stored the password in browser storage; session not saved' })
+    assert.equal(existsSync(p), false)
+  })
+}
+
+test('the host of local.url counts as allowed', async () => {
+  const config = cfg()
+  config.local = { start: 'node server.mjs', url: 'http://localhost:4310' }
+  config.dev.login.url = 'http://localhost:4310/login'
+  const r = await login({ config, env: creds(), statePath: statePath + '.local', chromium: fake({ gotoUrl: 'http://localhost:4310/login', finalUrl: 'http://localhost:4310/dashboard' }) })
+  assert.deepEqual(r, { ok: true })
+})
+
+const gitRepo = (ignore) => {
+  const dir = mkdtempSync(join(tmpdir(), 'login-repo-'))
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+  if (ignore) writeFileSync(join(dir, '.gitignore'), '.claude/investigations/\n')
+  return dir
+}
+const sessionPath = (dir) => join(dir, '.claude', 'investigations', '.session', 'state.json')
+
+test('refuses to save the session when .claude/investigations/ is not git-ignored', async () => {
+  const dir = gitRepo(false)
+  const launchArgs = []
+  const r = await login({ config: cfg(), env: creds(), statePath: sessionPath(dir), projectDir: dir, chromium: fake({ launchArgs }) })
+  assert.deepEqual(r, { ok: false, reason: '.claude/investigations/ is not git-ignored' })
+  assert.equal(existsSync(join(dir, '.claude')), false)
+  assert.equal(launchArgs.length, 0)
+})
+test('saves the session when .claude/investigations/ is git-ignored', async () => {
+  const dir = gitRepo(true)
+  const r = await login({ config: cfg(), env: creds(), statePath: sessionPath(dir), projectDir: dir, chromium: fake() })
+  assert.deepEqual(r, { ok: true })
+  assert.equal(existsSync(sessionPath(dir)), true)
+})
+test('saves the session when the project is not a git repo', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'login-norepo-'))
+  mkdirSync(join(dir, 'x'))
+  const r = await login({ config: cfg(), env: creds(), statePath: sessionPath(dir), projectDir: dir, chromium: fake() })
+  assert.deepEqual(r, { ok: true })
 })

@@ -21,7 +21,7 @@ export function parseFeatureFile(text) {
   let current = null
   for (const raw of m[1].split(/\r?\n/)) {
     if (raw.trim() === '' || raw.trim().startsWith('#')) continue
-    if (/^\S/.test(raw)) {
+    if (/^\S/.test(raw) && !(inAnchors && /^-\s/.test(raw))) {
       const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(raw)
       inAnchors = kv?.[1] === 'anchors'
       current = null
@@ -48,16 +48,20 @@ export function parseFeatureFile(text) {
 
 export function changedSince(repoDir, sha) {
   if (!SHA.test(sha)) throw new Error(`not a commit sha: ${sha}`)
-  return lines(git(repoDir, ['diff', '--name-only', `${sha}..HEAD`]))
+  return lines(git(repoDir, ['diff', '--name-only', '--relative', `${sha}..HEAD`]))
 }
 
-const utcDay = (s) => {
-  if (!DAY.test(s)) throw new Error(`not a YYYY-MM-DD date: ${s}`)
-  return Date.parse(`${s}T00:00:00Z`) / 86400000
+const utcDay = (s, field) => {
+  const ms = DAY.test(s) ? Date.parse(`${s}T00:00:00Z`) : NaN
+  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== s) {
+    throw new Error(`${field} is not a valid YYYY-MM-DD date: ${s}`)
+  }
+  return ms / 86400000
 }
 
 export function checkFreshness(repoDir, parsed, today) {
   const files = [...new Set(parsed.anchors.map((a) => a.file))]
+  const age = utcDay(today, 'today') - utcDay(parsed.verifiedOn, 'verifiedOn')
 
   const gone = files.filter((f) => !existsSync(join(repoDir, f)))
   if (gone.length) return { status: 'missing', files: gone }
@@ -66,14 +70,14 @@ export function checkFreshness(repoDir, parsed, today) {
   if (!SHA.test(parsed.checkedAt)) changed = files
   else {
     try {
-      changed = lines(git(repoDir, ['diff', '--name-only', `${parsed.checkedAt}..HEAD`, '--', ...files]))
+      changed = lines(git(repoDir, ['diff', '--name-only', '--relative', `${parsed.checkedAt}..HEAD`, '--', ...files]))
     } catch {
       changed = files
     }
   }
   if (changed.length) return { status: 'changed', files: changed }
 
-  if (utcDay(today) - utcDay(parsed.verifiedOn) > EXPIRY_DAYS) return { status: 'expired', files: [] }
+  if (age > EXPIRY_DAYS) return { status: 'expired', files: [] }
   return { status: 'fresh', files: [] }
 }
 
