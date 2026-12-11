@@ -48,11 +48,11 @@ This skill works in a different order:
    and its handler, a schema and its consumers).
 4. **Judge against all of it.** Does the change do what was asked, and only that? Does it follow how
    *this* project does things? Does it break a caller or sibling? Can each new test actually fail?
-5. **Prove every blocker.** A must-fix has to name the input that triggers it and the wrong output it
-   produces, with `file:line`. If it can't, it is dropped.
+5. **Prove every blocker.** A blocker has to name the input that triggers it and the wrong output it
+   produces, and say whether it was observed running or reasoned from the code. If it can't, it is dropped.
 
-If you ask it to fix what it found, it applies the must-fixes and quick wins, checks them with *your*
-build and test commands, and waits for your OK before anything is committed or pushed.
+If you ask it to fix what it found, it fixes the blockers and the small safe items, checks them with
+*your* build and test commands, and waits for your OK before anything is committed or pushed.
 
 ### What that buys you
 
@@ -62,6 +62,11 @@ build and test commands, and waits for your OK before anything is committed or p
   as unrequested behaviour.
 - **Catches one-sided contract changes.** A field added on one side only is a silent `undefined` at
   runtime, so the skill opens the counterpart file every time.
+- **Remembers who's outside the code.** When a change replaces a URL, route, endpoint or file, it checks
+  whether the old one still works, and whether it now serves something stale. Bookmarks and shared links
+  don't show up in a search of the codebase.
+- **Follows config, not just function calls.** Redirects, middleware, routing tables and feature flags are
+  traced as part of the flow.
 - **Checks that tests can fail.** For each new test it names an edit to the source that would break it. If
   it can't, the test proves nothing.
 - **Few false alarms.** Nothing is reported as a blocker without an input and a wrong output.
@@ -71,25 +76,48 @@ build and test commands, and waits for your OK before anything is committed or p
 
 ### What the report looks like
 
+A real review, using this skill's method, of the change that moved my [portfolio](https://github.com/pseudopodia97/portfolio)'s resume
+download to Google Drive:
+
 ```
-## Review — feature/coupon-expiry vs main
-Profile: TypeScript + Express API, React client; tests in __tests__/, run with `npm test`
-Intent:  Reject expired coupon codes at checkout.
-Flow:    checkout form → validateCoupon() → POST /orders → applyDiscount() → total
-Verdict: not ready: 1 must-fix
-Scope:   goes beyond the intent: adds a "coupon expiring soon" banner
+# Context-aware review · resume-to-drive → main
 
-🚨 must-fix   orders.ts:58 — the expiry check lives in the form validator only, but "reorder" calls
-              POST /orders directly → an expired code is accepted and discounted. Check expiry in
-              applyDiscount() so every path is covered.
-⚡ quick-win  Checkout.tsx:91 — the "expiring soon" banner was not asked for. Drop it or raise a
-              follow-up (5 min)
-✅ done well  expiry uses the shared clock helper, so it is easy to test
+THE CODEBASE   Next.js 14 App Router, TypeScript, Tailwind, on Vercel. Builds with `npm run build`.
+               No test suite. A lint script exists but ESLint was never configured.
+THE CHANGE     Anyone who downloads the resume gets the latest one, updated in Drive with no redeploy.
+THE FLOW       Download button → /resume → redirect (next.config.mjs) → Google Drive → PDF
 
-Tests: gap — no test sends an expired code through the API
+Does it do what it should?       yes, for the buttons
+Does it do only that?            yes
+Does anything else break?        yes, the old resume URL still serves the old file   (B1)
+Would the tests catch a break?   no tests
+
+B1  Blocker · observed
+    Where   public/Sarthak-Chitade-Resume.pdf
+    What    GET /Sarthak-Chitade-Resume.pdf → 200, the old one-page resume
+    Why     Any bookmark, search result or shared link to the old URL hands out an outdated resume,
+            silently
+    Fix     Redirect the old path to /resume in next.config.mjs, then delete the stale file
+
+F1  Fix now · 2 min
+    Where   next.config.mjs:4
+    What    The comment calls the old PDF "a fallback", but nothing ever falls back to it
+    Fix     Remove the comment along with the file
+
+L1  Later · low
+    Where   next.config.mjs:10
+    What    The download depends on Drive alone; an unshared or deleted file breaks both buttons
+    Fix     Host the file on Vercel Blob, or serve it from a route that can fall back
+
+Good choices worth keeping
+  - A temporary (307) redirect, so browsers won't remember the Drive target if it ever changes
+  - One constant drives both buttons, so the switch was a one-line change
+
+Bottom line: Not ready: fix B1.
 ```
 
-*The example is illustrative, not output from a real project.*
+The blocker was in a change that had already shipped, and the diff itself looked fine: the buttons
+worked. It surfaced because the review asked who else uses the thing being replaced.
 
 ## Install
 
