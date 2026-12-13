@@ -1,6 +1,6 @@
 # Design: `investigate-bug`
 
-A Claude Code skill, shipped in the `custom-tailored-claude-skills` plugin, that takes a bug as it
+A Claude Code skill, shipped in the `powerups` plugin, that takes a bug as it
 actually arrives (a screenshot, a vague client message, or a ticket), reproduces it in a dev environment
 on its own, traces it to a root cause, and proposes a fix. The engineer approves twice: once before any
 code changes, once before anything is committed.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship the `investigate-bug` skill in the `custom-tailored-claude-skills` plugin: intake → feature map → unattended reproduction in dev → parallel tracing → stop 1 → fix and verify → stop 2, with a committed, self-refreshing project knowledge base.
+**Goal:** Ship the `investigate-bug` skill in the `powerups` plugin: intake → feature map → unattended reproduction in dev → parallel tracing → stop 1 → fix and verify → stop 2, with a committed, self-refreshing project knowledge base.
 
 **Architecture:** A lead skill (`skills/investigate-bug/SKILL.md`) runs the phases and both stops, and dispatches four plugin subagents (`agents/*.md`). Everything that must be exact or must keep secrets out of the model lives in small, tested Node scripts the skill calls: config validation, login, redaction of captures, and knowledge-base freshness. The browser is Playwright MCP, added to each project at setup, loaded with the saved session and an origin allowlist.
 

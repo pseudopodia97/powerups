@@ -1,5 +1,5 @@
 {
-  "name": "custom-tailored-claude-skills",
+  "name": "powerups",
   "private": true,
   "type": "module",
   "engines": { "node": ">=18" },

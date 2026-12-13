@@ -1,13 +1,13 @@
 {
-  "name": "custom-tailored-claude-skills",
+  "name": "powerups",
   "description": "Claude Code skills that learn the codebase they are installed in, understand what you are building, and only then do the work. Includes a context-aware code review and a bug investigation that reproduces, traces and fixes the cause.",
   "version": "0.2.0",
   "author": {
     "name": "Sarthak Chitade",
     "url": "https://www.sarthakchitade.in"
   },
-  "homepage": "https://github.com/pseudopodia97/custom-tailored-claude-skills",
-  "repository": "https://github.com/pseudopodia97/custom-tailored-claude-skills",
+  "homepage": "https://github.com/pseudopodia97/powerups",
+  "repository": "https://github.com/pseudopodia97/powerups",
   "license": "MIT",
   "keywords": ["claude-code", "skills", "code-review", "debugging", "engineering-workflow"]
 }

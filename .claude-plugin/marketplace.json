@@ -1,12 +1,12 @@
 {
-  "name": "custom-tailored-claude-skills",
+  "name": "powerups",
   "owner": {
     "name": "Sarthak Chitade",
     "url": "https://www.sarthakchitade.in"
   },
   "plugins": [
     {
-      "name": "custom-tailored-claude-skills",
+      "name": "powerups",
       "source": "./",
       "description": "Claude Code skills that understand what you are building, not just the diff in front of them."
     }
