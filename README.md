@@ -1,6 +1,6 @@
 <div align="center">
 
-# Custom-Tailored Claude Skills
+# Powerups
 
 **Claude Code skills that understand what you are building, not just the diff in front of them.**
 
@@ -153,8 +153,8 @@ the PR/MR closes (configurable), and the comment keeps the full review in text.
 In Claude Code:
 
 ```
-/plugin marketplace add pseudopodia97/custom-tailored-claude-skills
-/plugin install custom-tailored-claude-skills
+/plugin marketplace add pseudopodia97/powerups
+/plugin install powerups
 ```
 
 Then run it on a branch you are about to push:
