@@ -51,13 +51,22 @@ function redactUrl(url) {
   try {
     const absolute = /^[a-z][a-z0-9+.-]*:/i.test(url)
     const u = new URL(url, 'http://redact.invalid')
-    maskParams(u.searchParams)
+    let changed = maskParams(u.searchParams)
     if (u.hash.includes('=')) {
       const frag = new URLSearchParams(u.hash.slice(1))
-      if (maskParams(frag)) u.hash = frag.toString()
+      if (maskParams(frag)) {
+        u.hash = frag.toString()
+        changed = true
+      }
     }
-    u.username = ''
-    u.password = ''
+    if (u.username || u.password) {
+      u.username = ''
+      u.password = ''
+      changed = true
+    }
+    // Rebuilding a URL normalises it (adds a trailing slash, lowercases the host), so only do it when
+    // something was masked or stripped; otherwise the capture keeps the exact value the browser saw.
+    if (!changed) return url
     return absolute ? u.toString() : u.pathname + u.search + u.hash
   } catch {
     return url

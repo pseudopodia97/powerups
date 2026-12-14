@@ -89,3 +89,14 @@ test('CLI rejects non-array input without echoing it', () => {
   assert.equal(r.status, 1)
   assert.doesNotMatch(r.stderr, /SUPERSECRETVALUE/)
 })
+test('URLs with nothing to redact are returned exactly as given', () => {
+  const headers = { Origin: 'http://localhost:4310', Referer: 'http://localhost:4310/items/1?page=2', Location: '/items/1' }
+  const out = redactCapture({ method: 'PUT', url: 'http://localhost:4310/api/items/1', status: 400, requestHeaders: headers })
+  assert.deepEqual(out.requestHeaders, headers)
+  assert.equal(out.url, 'http://localhost:4310/api/items/1')
+  assert.equal(redactCapture({ method: 'GET', url: 'HTTP://Example.com:80/a%7eb', status: 200 }).url, 'HTTP://Example.com:80/a%7eb')
+})
+test('the cookie request header is masked, not dropped', () => {
+  const out = redactCapture({ method: 'GET', url: '/', status: 200, requestHeaders: { cookie: 'session=abc; theme=dark' } })
+  assert.deepEqual(out.requestHeaders, { cookie: '[redacted]' })
+})
