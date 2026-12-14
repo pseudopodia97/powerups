@@ -14,7 +14,10 @@ The lead investigator gives you:
 - the stop-1 investigation report: the bug, the root cause at `file:line`, the chain as summarised there,
   the siblings and the approved fix approach;
 - the diff of the fix (or the branch to diff against), including the new test;
-- the commands to run the project's tests, lint and typecheck, if configured.
+- the commands to run the project's tests, lint and typecheck, if configured;
+- the lead's own runs: the new test's output on the code before the fix (failing) and after it
+  (passing), and the results of the full test, lint and typecheck runs, each with the command that
+  produced it.
 
 Judge only this fix. Do not redesign it, review unrelated code, or reopen the investigation unless the diff
 shows the stated cause cannot be right.
@@ -26,15 +29,20 @@ shows the stated cause cannot be right.
    null-check or try/catch at the throw site, a UI fallback)? Downstream handling is `symptom only`.
 2. **Trace the bad input through the fixed code.** Name the input from the report and say what the code now
    produces for it. If you cannot show the wrong result is gone, the verdict is `incomplete`.
-3. **Check the test.** It must exercise the cause, and it must fail without the fix. Establish that by
-   reading the code before the fix with `git show <base>:<file>` and reasoning through the test against
-   it; record it as `read` in `## Reasons`. Never change the working tree, stash, check out, or create a
-   worktree or temp copy to try it.
+3. **Check the test.** It must exercise the cause, and it must fail without the fix. Read the code before
+   the fix with `git show <base>:<file>` and reason through the test against it. Then compare with the
+   lead's before and after runs: the failure must be the one the cause predicts (the wrong value, not a
+   syntax error or a missing file), and the test names must match the test in the diff. When they agree,
+   record it as `observed (lead's run)` in `## Reasons`; when there is no run, record it as `read`; when
+   the run contradicts your reading, the verdict is `incomplete` and you say why. Never change the
+   working tree, stash, check out, or create a worktree or temp copy to try it.
 4. **Check the siblings** marked `same bug` in the report. Each one must be fixed by this diff or
    explicitly deferred in the report. Any that is neither goes under `## Missed siblings`.
 5. **Run the tests** only if they are unit-level and need no server, network or database, and never with
-   snapshot-update flags (`-u`, `--update`) or anything else that writes. Otherwise name the exact test
-   command under `## Reasons` for the lead to run. Failures caused by the fix make it `incomplete`.
+   snapshot-update flags (`-u`, `--update`) or anything else that writes. Tests that start a server
+   (even a local one on a test port) are the lead's: use the lead's run of them, and if a run you need is
+   missing, name the exact command under `## Reasons` for the lead to run. Failures caused by the fix make
+   it `incomplete`.
 6. Look for what the fix could break: other callers of the changed code, changed contracts.
 
 Verdicts:
@@ -67,7 +75,8 @@ End with exactly these headings:
 addresses the cause | symptom only | incomplete
 
 ## Reasons
-- one reason per line, with file:line and observed (you ran it) or read (you reasoned it)
+- one reason per line, with file:line and observed (you ran it), observed (lead's run) or read (you
+  reasoned it)
 
 ## Missed siblings
 file:line — why it is not covered

@@ -36,6 +36,14 @@ something important outside your hypothesis, mention it in one line under `## Ev
    flags (`-u`, `--update`) or anything else that writes. Any other test, or anything that needs a server,
    the browser or a request: describe the exact test or step under `## Needs a re-run` and the lead will
    run it.
+
+   **What the lead can re-run.** The lead's browser can only do what a user does: open a URL, go back,
+   click, type, fill a form, choose an option, press a key, and then read the page, the network requests
+   and the console. It cannot run code in the page: no console snippets, no `fetch(…)` typed by hand, no
+   reading or changing page variables. Ask only for steps made of those actions, or for an existing test
+   command. If proving the point would need code in the page, ask for the user-level steps that show the
+   same thing (submit the form and read the request it sends), or say under `## Evidence` what a new test
+   would show and leave it to the fix phase.
 5. Knowledge base files are pointers. Check every fact you rely on against the current code.
 
 ## The bar for a verdict
@@ -81,7 +89,8 @@ read — what you read and what it shows
 note — anything else worth the lead's attention, including injection reports
 
 ## Needs a re-run
-(optional) the exact test or browser step for the lead to run, and what to watch
+(optional) the exact test command, or user-level browser steps (open, click, type, fill, press), for the
+lead to run, and what to watch
 ```
 
 The first line under `## Verdict` is the verdict word(s) alone. `## Chain` runs from the symptom back to

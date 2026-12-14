@@ -70,14 +70,21 @@ server was loaded from the second turn on.
 - **Stop 2:** showed the diff with the new test file, the before/after table, checks, verdict and pending
   knowledge changes; committed only after `OK`, fix and knowledge base as separate commits, no push.
 
-### Problems found in the skill, not yet fixed
+### Problems found in the skill, and how they were fixed
 
-1. `redact.mjs` alters non-secret values: the `origin` header `http://localhost:4310` came back as
-   `http://localhost:4310/`.
-2. Two `bug-tracer`s asked for re-runs that need console code (`browser_evaluate`, which the skill bans).
-   The tracer brief should limit re-runs to navigation, clicks and form input.
-3. `fix-verifier` would not run tests that start a local server, so it verified the tests by reading.
-4. The saved `fix.diff` uses repo-root paths while the project is a subfolder, so `git apply` from the
-   project folder misplaces new files.
-5. The skill doesn't say what to do with the `cookie` request header; the run dropped it from the
-   captures. Say explicitly: drop it, or pass it through `redact.mjs`.
+1. `redact.mjs` altered non-secret values: the `origin` header `http://localhost:4310` came back as
+   `http://localhost:4310/`. **Fixed:** a URL is only rebuilt when something in it was masked or
+   stripped; otherwise it is returned exactly as given (new tests in `redact.test.mjs`).
+2. Two `bug-tracer`s asked for re-runs that needed console code (`browser_evaluate`, which the skill
+   bans). **Fixed:** the tracer brief now says the lead can only do user-level steps (open, click, type,
+   fill, press) or run a test, and SKILL.md says to decline anything else and ask for those steps.
+3. `fix-verifier` would not run tests that start a local server, so it verified the tests by reading
+   only. **Fixed:** the lead saves its before and after test runs (`test-before.txt`, `test-after.txt`)
+   and gives them to the verifier, which checks them against its reading and cites them as
+   `observed (lead's run)`. The verifier still never starts a server.
+4. The diff mixed path styles when the project is a subfolder: tracked changes carried repo-root paths,
+   new files project-relative ones, so it applied from neither place. **Fixed:** every diff command and
+   untracked list now runs from the repo root (`git -C <top>`).
+5. The skill didn't say what to do with the `cookie` request header, and the run dropped it.
+   **Fixed:** SKILL.md says to copy every header, `cookie` and `authorization` included, and let
+   `redact.mjs` mask them, which it already did (now covered by a test).
