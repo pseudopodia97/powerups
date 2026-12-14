@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-FFC531?style=for-the-badge&labelColor=0B0D12)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/for-Claude_Code-D97757?style=for-the-badge&logo=anthropic&logoColor=white&labelColor=0B0D12)](https://claude.com/claude-code)
-[![Skills](https://img.shields.io/badge/skills-1_and_growing-3FC1C9?style=for-the-badge&labelColor=0B0D12)](#the-skills)
+[![Skills](https://img.shields.io/badge/skills-2_and_growing-3FC1C9?style=for-the-badge&labelColor=0B0D12)](#the-skills)
 
 </div>
 
@@ -27,6 +27,7 @@ engineer's day, and each one starts from the same place: **understand the intent
 | Skill | What it does | What it does better than a generic one |
 | --- | --- | --- |
 | [`context-aware-code-review`](skills/context-aware-code-review/SKILL.md) | Reviews a PR or branch | Reads the ticket and traces the feature through the app *before* judging the diff |
+| [`investigate-bug`](skills/investigate-bug/SKILL.md) | Investigates a bug report | Reproduces it in dev first and traces the captured evidence to a proven cause, rather than guessing |
 
 More are on the way (see [Roadmap](#roadmap)).
 
@@ -148,6 +149,50 @@ comment. It is only stored privately, under the code's own access: GitLab projec
 assets repo on GitHub kept as a single-commit snapshot so it never bloats. Cards are deleted 30 days after
 the PR/MR closes (configurable), and the comment keeps the full review in text.
 
+## Investigate a bug
+
+A bug usually arrives as a sentence: "data isn't saving on this page". Turning that into a cause you can
+trust is the expensive part, not typing the fix. This skill starts from evidence instead of a guess.
+
+1. **Reproduce it unattended, in dev.** It signs in as a dedicated test account and walks the steps in a
+   browser, capturing the network requests, the console and the screen. A script reads the password from
+   your environment, so the model never sees it.
+2. **Trace it.** It follows the captured evidence back to the cause at `file:line` and records what it
+   ruled out.
+3. **Find the siblings.** It looks for the same bug elsewhere in the app, so you fix the pattern and not
+   one instance.
+4. **Fix it with a failing test.** The test is written first and has to fail for the right reason, then
+   pass. A separate verifier checks that the fix addresses the cause and not the symptom.
+5. **Keep what it learned.** It builds a knowledge base of how your features work, and the next
+   investigation starts from it. It grows with use.
+
+It stops twice for your approval: after the investigation and before any code changes, and again before
+anything is committed.
+
+### Set it up
+
+Run `/investigate-bug setup`, or just use the skill and it will set itself up the first time. It detects
+what it can (how the app runs, the login page, the tracker), asks for the rest, and writes nothing until
+you say OK. You give it the names of two environment variables for the test account, never the values.
+Start Claude Code from a shell where they are set.
+
+### Safety rules
+
+- It reproduces in dev only, never in production.
+- The test account's password is read by a script and typed for the browser. It is never shown to the
+  model and never saved.
+- Captures are redacted before they are written or shown, and the investigation folder must be
+  git-ignored before anything goes in it.
+- The browser is limited to the hosts you allow. The browser tool's flag blocks requests to other hosts,
+  but it is not a security boundary on its own, so the skill also checks the page's host after every step.
+- Test data it creates is prefixed so it can't be mixed up with real records.
+
+### Try it
+
+[`examples/fixture-shop`](examples/fixture-shop/README.md) is a tiny app with one planted bug: an item
+says "Saved" but the change is gone on reload. Its README has the setup and the steps to run the skill
+against it.
+
 ## Install
 
 In Claude Code:
@@ -164,6 +209,12 @@ Then run it on a branch you are about to push:
 ```
 
 Or just ask: "review my branch", "review this PR", "post the review on the MR".
+
+For a bug, give it the report, a screenshot or a ticket link:
+
+```
+/investigate-bug
+```
 
 ## Roadmap
 

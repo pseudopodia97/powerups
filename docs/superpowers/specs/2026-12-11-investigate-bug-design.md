@@ -363,8 +363,12 @@ These were open after a builder's read-through and are settled as the designer's
 
 - **Only the lead investigator drives the browser.** Tracers read code; when they need to see something
   happen, they ask the lead to re-run a step. This avoids several agents fighting over one browser session.
-- **Allowed hosts are enforced by the browser tool,** covering every request the page makes, not just the
-  pages it navigates to, so a redirect or injected page text cannot get around it.
+- **Allowed hosts are enforced in two layers.** *Amended during the build (2026-12-11):* the browser
+  tool's origin flag (`--allowed-origins` in `@playwright/mcp` 0.0.87) blocks requests the page makes to
+  other origins, but its own help says it is not a security boundary and does not cover redirects. So the
+  lead also checks the page and tab host after every browser call and stops the run on a mismatch.
+  Residual risk: one off-list page may load before that check stops the run. Allowed hosts are
+  `dev.allowedHosts` plus the host of `local.url`.
 - **Secrets:** the password is the hard line and never reaches the model. Session tokens of the dev test
   account may pass through the model briefly, but are redacted before anything is saved or shown.
 - **When no unit test fits:** use the project's end-to-end test setup if it has one; otherwise the failing
@@ -387,6 +391,8 @@ These were open after a builder's read-through and are settled as the designer's
   read, plain language).
 - The login script's language and library, within the rules above.
 - Exact budgets: how many "not reproduced" variations to try, how long a tracer runs.
-- Which browser automation tool to configure, as long as it can load a saved session and enforce the
-  allowed hosts itself (not by instruction alone).
+- Which browser automation tool to configure, as long as it can load a saved session and block requests
+  outside the allowed hosts itself. *Amended during the build (2026-12-11):* that block is not a security
+  boundary and doesn't cover redirects, so the lead's host check after every browser call is the second
+  layer (see "Settled during the design review").
 - The README section and example.
